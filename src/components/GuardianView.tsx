@@ -40,6 +40,7 @@ import type {
   SosAlertRecord,
   UserProfile,
 } from '../types/safety';
+import { isEmergencyServiceContact, resolvePrimaryContactSlots } from '../utils/contactSlots';
 import {
   formatMapsUrl,
   formatRelativeTime,
@@ -189,10 +190,7 @@ export function GuardianView({
     !health.online || (health.checked && !health.configured) || errorState !== null;
 
   const primaryContacts = useMemo(
-    () =>
-      [...contacts]
-        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority)
-        .slice(0, 3),
+    () => resolvePrimaryContactSlots(contacts).primaryList,
     [contacts]
   );
 
@@ -997,33 +995,39 @@ export function GuardianView({
               </p>
             ) : (
               <div className="divide-y divide-white/8">
-                {primaryContacts.map((c) => (
-                  <div key={c.id} className="py-2.5 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-white truncate">{c.name}</p>
-                      <p className="text-[11px] text-slate-400 truncate">
-                        {c.relationship}
-                        {c.isPrimary ? ' · Primary' : ''}
-                      </p>
+                {primaryContacts.map((c) => {
+                  const isEmergency = isEmergencyServiceContact(c);
+                  return (
+                    <div key={c.id} className="py-2.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium text-white truncate">{c.name}</p>
+                        <p className={`text-[11px] truncate ${isEmergency ? 'text-red-300' : 'text-slate-400'}`}>
+                          {isEmergency ? 'Official Service · 112' : c.relationship}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <a
+                          href={toTelHref(c.phone)}
+                          aria-label={`Call ${c.name}`}
+                          className={`h-8 w-8 rounded-lg flex items-center justify-center text-white ${
+                            isEmergency ? 'bg-red-600 hover:bg-red-500' : 'bg-white/10 hover:bg-white/15'
+                          }`}
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                        </a>
+                        {!isEmergency && (
+                          <a
+                            href={toSmsHref([c.phone], alertMessage)}
+                            aria-label={`SMS ${c.name}`}
+                            className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-white"
+                          >
+                            <MessageSquareText className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <a
-                        href={toTelHref(c.phone)}
-                        aria-label={`Call ${c.name}`}
-                        className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-white"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                      </a>
-                      <a
-                        href={toSmsHref([c.phone], alertMessage)}
-                        aria-label={`SMS ${c.name}`}
-                        className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-white"
-                      >
-                        <MessageSquareText className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

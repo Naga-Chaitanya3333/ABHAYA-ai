@@ -20,6 +20,7 @@ import type {
   GeoLocationData,
   LocationShareRecord,
 } from '../types/safety';
+import { isEmergencyServiceContact } from '../utils/contactSlots';
 import {
   formatMapsUrl,
   formatTimestamp,
@@ -73,18 +74,23 @@ export function LocationView({
 }: LocationViewProps) {
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
+  const trustedContacts = useMemo(
+    () => contacts.filter((c) => !isEmergencyServiceContact(c)),
+    [contacts]
+  );
+
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>(() =>
-    contacts.filter((c) => c.isPrimary).map((c) => c.id)
+    trustedContacts.filter((c) => c.isPrimary).map((c) => c.id)
   );
   const userToggledContactsRef = useRef(false);
 
   useEffect(() => {
-    if (userToggledContactsRef.current || contacts.length === 0) return;
+    if (userToggledContactsRef.current || trustedContacts.length === 0) return;
     setSelectedContactIds((prev) => {
       if (prev.length > 0) return prev;
-      return contacts.filter((c) => c.isPrimary).map((c) => c.id);
+      return trustedContacts.filter((c) => c.isPrimary).map((c) => c.id);
     });
-  }, [contacts]);
+  }, [trustedContacts]);
   const [destinationQuery, setDestinationQuery] = useState('');
   const [destination, setDestination] = useState<{
     name: string;
@@ -113,11 +119,11 @@ export function LocationView({
     : '';
 
   const selectedContacts = useMemo(() => {
-    const picked = contacts.filter((c) => selectedContactIds.includes(c.id));
+    const picked = trustedContacts.filter((c) => selectedContactIds.includes(c.id));
     if (picked.length > 0) return picked;
-    const primary = contacts.filter((c) => c.isPrimary);
-    return primary.length > 0 ? primary : contacts;
-  }, [contacts, selectedContactIds]);
+    const primary = trustedContacts.filter((c) => c.isPrimary);
+    return primary.length > 0 ? primary : trustedContacts;
+  }, [trustedContacts, selectedContactIds]);
 
   const targetPhones = selectedContacts.map((c) => c.phone);
 
@@ -388,13 +394,13 @@ export function LocationView({
                   </select>
                 </div>
 
-                {contacts.length > 0 && (
+                {trustedContacts.length > 0 && (
                   <div className="space-y-1.5">
                     <p className="text-xs font-medium text-slate-300">
                       {t('selectContactsToShare')}
                     </p>
                     <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
-                      {contacts.map((c) => (
+                      {trustedContacts.map((c) => (
                         <label
                           key={c.id}
                           className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer py-1"

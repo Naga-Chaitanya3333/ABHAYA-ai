@@ -114,13 +114,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         state: pending?.state,
       });
       if (pending?.emergencyContactName && pending?.emergencyContactPhone) {
+        const rel = pending.emergencyContactRelation || 'Family';
+        const isFamily = /mother|father|sister|brother|spouse|partner|family|guardian/i.test(rel);
         await createContact(firebaseUser.uid, {
           name: pending.emergencyContactName,
           phone: pending.emergencyContactPhone,
-          relationship: pending.emergencyContactRelation || 'Family',
+          relationship: rel,
           email: '',
           isPrimary: true,
           priority: 1,
+          slot: 1,
+          contactType: isFamily ? 'family' : 'trusted_person',
           notes: 'Added during registration',
         }).catch(() => {});
       }
@@ -244,13 +248,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsVerified(true);
       setProfile(created);
       if (input.emergencyContactName?.trim() && input.emergencyContactPhone?.trim()) {
+        const rel = input.emergencyContactRelation?.trim() || 'Family';
+        const isFamily = /mother|father|sister|brother|spouse|partner|family|guardian/i.test(rel);
         await createContact(credential.user.uid, {
           name: input.emergencyContactName.trim(),
           phone: input.emergencyContactPhone.trim(),
-          relationship: input.emergencyContactRelation?.trim() || 'Family',
+          relationship: rel,
           email: '',
           isPrimary: true,
           priority: 1,
+          slot: 1,
+          contactType: isFamily ? 'family' : 'trusted_person',
           notes: 'Added during registration',
         }).catch(() => {});
       }

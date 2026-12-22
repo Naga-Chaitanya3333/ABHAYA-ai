@@ -150,13 +150,22 @@ service cloud.firestore {
           'isPrimary',
           'priority',
           'notes',
+          'contactType',
+          'slot',
           'createdAt',
           'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && data.relationship is string && data.relationship.size() >= 1 && data.relationship.size() <= 50
-        && data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 20 && data.phone.matches('^[+0-9\\s\\-()]+$')
+        && data.phone is string && data.phone.size() >= 3 && data.phone.size() <= 20 && data.phone.matches('^[+0-9\\s\\-()]+$')
+        && (
+          (!('contactType' in data) && data.phone.size() >= 5)
+          || (data.contactType == 'emergency_service' && data.phone == '112' && (!('slot' in data) || data.slot == 3))
+          || (data.contactType in ['family', 'trusted_person'] && data.phone.size() >= 10)
+        )
+        && (!('slot' in data) || (data.slot is int && data.slot >= 1 && data.slot <= 3))
+        && (!('contactType' in data) || (data.contactType is string && data.contactType in ['family', 'trusted_person', 'emergency_service']))
         && data.email is string && data.email.size() <= 160
         && data.isPrimary is bool
         && data.priority is int && data.priority >= 1 && data.priority <= 10
@@ -388,8 +397,11 @@ service cloud.firestore {
               'isPrimary',
               'priority',
               'notes',
+              'contactType',
+              'slot',
               'updatedAt'
             ])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['isPrimary', 'slot', 'priority', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['isPrimary', 'updatedAt'])
           );
         allow delete: if isValidId(userId) && isValidId(contactId) && isVerifiedOwner(userId);

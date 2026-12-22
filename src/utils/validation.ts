@@ -22,6 +22,127 @@ export const PHONE_REGEX = /^[+0-9\s\-()]+$/;
 export const OPTIONAL_PHONE_REGEX = /^[+0-9\s\-()]*$/;
 export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+export const INDIA_EMERGENCY_HELPLINE = {
+  name: 'India Emergency Helpline (ERSS)',
+  number: '112',
+  relationship: 'Emergency Service',
+  notes: 'Official 24×7 toll-free national number for Police, Fire, and Ambulance.',
+} as const;
+
+export const INDIAN_EMERGENCY_SHORTCODES = new Set([
+  '100',
+  '101',
+  '102',
+  '108',
+  '109',
+  '112',
+  '139',
+  '181',
+  '1091',
+  '1098',
+  '1930',
+  '14567',
+]);
+
+export function extractDigits(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
+export function isEmergencyShortcode(value: string): boolean {
+  const digits = extractDigits(value);
+  return INDIAN_EMERGENCY_SHORTCODES.has(digits);
+}
+
+export interface IndianPhoneValidationResult {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+}
+
+/**
+ * Validates Indian mobile numbers (+91 / 91 / 0 / 10-digit starting 6-9)
+ * and standard Indian STD landline numbers (0 or +91 + 10 digits, e.g. 080-41234567).
+ * Rejects emergency shortcodes for personal trusted contacts unless allowEmergency112 is true.
+ */
+export function validateIndianPhone(
+  value: string,
+  options: { allowEmergency112?: boolean } = {}
+): IndianPhoneValidationResult {
+  const cleaned = value.trim();
+  if (!cleaned) {
+    return { valid: false, normalized: '', error: 'Please enter a phone number.' };
+  }
+  if (!PHONE_REGEX.test(cleaned)) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'Phone number may only contain digits, +, spaces, hyphens, or parentheses.',
+    };
+  }
+  const digits = extractDigits(cleaned);
+
+  if (options.allowEmergency112 && digits === '112') {
+    return { valid: true, normalized: '112' };
+  }
+
+  if (isEmergencyShortcode(cleaned)) {
+    return {
+      valid: false,
+      normalized: '',
+      error:
+        'Official helpline numbers cannot be saved as a personal trusted contact. Use the Emergency Service (112) option in Contact 3 instead.',
+    };
+  }
+
+  // Strip country prefix (+91 / 91) or trunk prefix (0)
+  let national = digits;
+  let hadPrefix = false;
+  if (cleaned.startsWith('+')) {
+    if (!digits.startsWith('91') || digits.length !== 12) {
+      return {
+        valid: false,
+        normalized: '',
+        error: 'Enter a valid Indian phone number with +91 followed by 10 digits.',
+      };
+    }
+    national = digits.slice(2);
+    hadPrefix = true;
+  } else if (digits.length === 12 && digits.startsWith('91')) {
+    national = digits.slice(2);
+    hadPrefix = true;
+  } else if (digits.length === 11 && digits.startsWith('0')) {
+    national = digits.slice(1);
+    hadPrefix = true;
+  }
+
+  if (national.length !== 10) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'Enter a valid 10-digit Indian mobile number (e.g., +91 98765 43210).',
+    };
+  }
+
+  // Indian mobile numbers start with 6, 7, 8, or 9
+  const isMobile = /^[6-9]\d{9}$/.test(national);
+  // Indian STD landline numbers start with 1-8 and have a trunk/country prefix (0xx / +91 xx)
+  const isStdLandline = hadPrefix && /^[1-8]\d{9}$/.test(national) && !isMobile;
+
+  if (!isMobile && !isStdLandline) {
+    return {
+      valid: false,
+      normalized: '',
+      error: 'Indian mobile numbers must start with 6, 7, 8, or 9 (e.g., +91 98765 43210).',
+    };
+  }
+
+  const formatted = isMobile
+    ? `+91 ${national.slice(0, 5)} ${national.slice(5)}`
+    : `+91 ${national.slice(0, 2)} ${national.slice(2, 6)} ${national.slice(6)}`;
+
+  return { valid: true, normalized: formatted };
+}
+
 export function clampString(value: string, maxLength: number): string {
   return value.trim().slice(0, maxLength);
 }
@@ -34,7 +155,7 @@ export function isValidPhone(value: string, required = true): boolean {
   const cleaned = value.trim();
   if (!cleaned) return !required;
   const digits = cleaned.replace(/\D/g, '');
-  return PHONE_REGEX.test(cleaned) && cleaned.length <= FIELD_LIMITS.mobile && digits.length >= 5;
+  return PHONE_REGEX.test(cleaned) && cleaned.length <= FIELD_LIMITS.mobile && digits.length >= 3;
 }
 
 export function isValidEmail(value: string, required = true): boolean {

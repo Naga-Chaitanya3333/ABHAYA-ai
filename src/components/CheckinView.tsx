@@ -8,6 +8,7 @@ import {
 import { useState, type FormEvent } from 'react';
 import { CHECKLIST_ITEMS } from '../data/indiaData';
 import type { EmergencyContact, SafetyCheckinRecord, TransportMode } from '../types/safety';
+import { isEmergencyServiceContact } from '../utils/contactSlots';
 import {
   FIELD_LIMITS,
   formatDuration,
@@ -51,7 +52,8 @@ export function CheckinView({
   const [destination, setDestination] = useState('');
   const [transportMode, setTransportMode] = useState<TransportMode>('cab');
   const [durationMinutes, setDurationMinutes] = useState(defaultDurationMinutes || 30);
-  const [selectedContactId, setSelectedContactId] = useState<string>(contacts[0]?.id ?? '');
+  const buddyOptions = contacts.filter((c) => !isEmergencyServiceContact(c));
+  const [selectedContactId, setSelectedContactId] = useState<string>(buddyOptions[0]?.id ?? '');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -63,7 +65,7 @@ export function CheckinView({
       setError('Please enter your destination or route.');
       return;
     }
-    const buddy = contacts.find((c) => c.id === selectedContactId);
+    const buddy = buddyOptions.find((c) => c.id === selectedContactId);
     setSubmitting(true);
     try {
       await onStartCheckin({
@@ -274,7 +276,7 @@ export function CheckinView({
                   className="w-full h-11 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
                 >
                   <option value="">No buddy selected</option>
-                  {contacts.map((c) => (
+                  {buddyOptions.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.relationship})
                     </option>

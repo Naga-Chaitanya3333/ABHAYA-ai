@@ -1,5 +1,7 @@
 import {
   Check,
+  CheckCircle2,
+  CircleDashed,
   Copy,
   ExternalLink,
   MapPin,
@@ -9,12 +11,26 @@ import {
   Share2,
   ShieldAlert,
   Siren,
+  Users,
   VolumeX,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { FAKE_CALL_PRESETS, INDIA_HELPLINES } from '../data/indiaData';
-import type { EmergencyContact, GeoLocationData, SosAlertRecord } from '../types/safety';
+import type {
+  EmergencyContact,
+  GeoLocationData,
+  SosAlertRecord,
+  SosContactAttempt,
+  SosContactChannel,
+} from '../types/safety';
+import {
+  PRIMARY_SLOT_CONFIG,
+  getContactTypeLabel,
+  getEffectiveContactType,
+  isEmergencyServiceContact,
+  resolvePrimaryContactSlots,
+} from '../utils/contactSlots';
 import {
   formatMapsUrl,
   formatTimestamp,
@@ -45,6 +61,7 @@ interface SosModuleProps {
   onScheduleFakeCall: (preset: (typeof FAKE_CALL_PRESETS)[number], delaySeconds: number) => void;
   fakeCallDelayLeft: number | null;
   onCancelFakeCall: () => void;
+  onManageContacts?: () => void;
 }
 
 export function SosModule({
@@ -69,6 +86,7 @@ export function SosModule({
   onScheduleFakeCall,
   fakeCallDelayLeft,
   onCancelFakeCall,
+  onManageContacts,
 }: SosModuleProps) {
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
@@ -78,11 +96,82 @@ export function SosModule({
   );
   const [fakeCallDelay, setFakeCallDelay] = useState(0);
   const [helplineFilter, setHelplineFilter] = useState<'all' | 'national' | 'women' | 'medical' | 'support'>('all');
+  const [contactAttempts, setContactAttempts] = useState<Record<string, SosContactAttempt>>({});
 
-  const primaryContacts = contacts.filter((c) => c.isPrimary);
-  const targetContacts = primaryContacts.length > 0 ? primaryContacts : contacts;
-  const phones = targetContacts.map((c) => c.phone);
+  // Reset attempt log cleanly when switching between active SOS incidents
+  useEffect(() => {
+    setContactAttempts({});
+  }, [activeSos?.id]);
+
+  const { slotMap, trustedPrimaryList } = useMemo(
+    () => resolvePrimaryContactSlots(contacts),
+    [contacts]
+  );
+  // Bulk SMS strictly targets personal trusted contacts only — NEVER auto-includes 112
+  const trustedPhones = trustedPrimaryList.map((c) => c.phone);
   const mapsUrl = location ? formatMapsUrl(location.latitude, location.longitude) : '';
+
+  const recordAttempt = (
+    slotKey: string,
+    channel: SosContactChannel,
+    status: SosContactAttempt['status']
+  ) => {
+    setContactAttempts((prev) => ({
+      ...prev,
+      [slotKey]: {
+        slotKey,
+        channel,
+        status,
+        updatedAtMs: Date.now(),
+      },
+    }));
+  };
+
+  const recordBulkSmsInitiated = () => {
+    const now = Date.now();
+    setContactAttempts((prev) => {
+      const next = { ...prev };
+      for (const meta of PRIMARY_SLOT_CONFIG) {
+        const contact = slotMap[meta.slot];
+        if (!contact || isEmergencyServiceContact(contact)) continue;
+        const key = `slot_${meta.slot}`;
+        if (next[key]?.status === 'user_confirmed') continue;
+        next[key] = {
+          slotKey: key,
+          channel: 'sms',
+          status: 'sms_draft_opened',
+          updatedAtMs: now,
+        };
+      }
+      return next;
+    });
+  };
+
+  const formatAttemptStatus = (attempt?: SosContactAttempt): string => {
+    if (!attempt || attempt.status === 'not_initiated') return 'Not initiated';
+    const time = new Date(attempt.updatedAtMs).toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    switch (attempt.status) {
+      case 'dialer_opened':
+        return `Dialer opened · ${time} — awaiting call`;
+      case 'sms_draft_opened':
+        return `SMS draft opened · ${time} — press Send`;
+      case 'whatsapp_opened':
+        return `WhatsApp opened · ${time} — press Send`;
+      case 'user_confirmed':
+        return `Confirmed by you · ${time}`;
+    }
+  };
+
+  const initiatedCount = PRIMARY_SLOT_CONFIG.filter((m) => {
+    const a = contactAttempts[`slot_${m.slot}`];
+    return a && a.status !== 'not_initiated';
+  }).length;
+  const confirmedCount = PRIMARY_SLOT_CONFIG.filter(
+    (m) => contactAttempts[`slot_${m.slot}`]?.status === 'user_confirmed'
+  ).length;
 
   const filteredHelplines =
     helplineFilter === 'all'
@@ -210,19 +299,37 @@ export function SosModule({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <a
                 href="tel:112"
+                onClick={() => {
+                  const slot3 = slotMap[3];
+                  if (slot3 && isEmergencyServiceContact(slot3)) {
+                    recordAttempt('slot_3', 'call', 'dialer_opened');
+                  }
+                }}
                 className="min-h-[46px] px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
               >
                 <PhoneCall className="w-4 h-4" />
                 <span>{t('call112')}</span>
               </a>
 
-              <a
-                href={toSmsHref(phones, alertMessage)}
-                className="min-h-[46px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-white text-sm font-medium flex items-center justify-center gap-2 border border-white/10 transition-colors whitespace-nowrap"
-              >
-                <MessageSquare className="w-4 h-4" />
-                <span>{t('sendSms')}</span>
-              </a>
+              {trustedPhones.length > 0 ? (
+                <a
+                  href={toSmsHref(trustedPhones, alertMessage)}
+                  onClick={recordBulkSmsInitiated}
+                  className="min-h-[46px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-white text-sm font-medium flex items-center justify-center gap-2 border border-white/10 transition-colors whitespace-nowrap"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>{t('sendSms')}</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onManageContacts}
+                  className="min-h-[46px] px-4 rounded-lg bg-white/8 hover:bg-white/12 text-slate-300 text-sm font-medium flex items-center justify-center gap-2 border border-white/10 transition-colors whitespace-nowrap"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Add SMS contact</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -280,22 +387,9 @@ export function SosModule({
               </div>
             </div>
 
-            {targetContacts.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                <span>WhatsApp:</span>
-                {targetContacts.slice(0, 3).map((contact) => (
-                  <a
-                    key={contact.id}
-                    href={toWhatsAppHref(contact.phone, alertMessage)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-slate-200 hover:text-white underline underline-offset-4"
-                  >
-                    {contact.name}
-                  </a>
-                ))}
-              </div>
-            )}
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              ABHAYA never sends automatic SMS or places automatic calls to emergency services. Tapping Call, SMS, or WhatsApp opens your device app so you stay in control.
+            </p>
 
             {activeSos && (
               <div className="pt-4 border-t border-red-400/30 space-y-3">
@@ -335,6 +429,197 @@ export function SosModule({
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* Primary Emergency Contacts (All 3 Slots + Honest Status) */}
+      <section aria-label="Emergency contact status" className="abhaya-surface rounded-2xl p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-white/10 pb-4">
+          <div>
+            <h3 className="text-lg font-semibold text-white">
+              Primary Emergency Contacts (3 Slots)
+            </h3>
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed max-w-2xl">
+              Review all three configured contacts below. Status shows only what you actually initiated on this device — ABHAYA cannot confirm carrier SMS or call delivery from the browser.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
+            <span className="font-mono tabular-nums text-slate-300">
+              {initiatedCount}/3 initiated · {confirmedCount} confirmed
+            </span>
+            {onManageContacts && (
+              <button
+                type="button"
+                onClick={onManageContacts}
+                className="text-violet-300 hover:text-violet-200 font-medium underline underline-offset-4 whitespace-nowrap"
+              >
+                Manage contacts
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-stretch">
+          {PRIMARY_SLOT_CONFIG.map((meta) => {
+            const contact = slotMap[meta.slot];
+            const slotKey = `slot_${meta.slot}`;
+            const attempt = contactAttempts[slotKey];
+            const isEmergency = isEmergencyServiceContact(contact);
+            const isConfirmed = attempt?.status === 'user_confirmed';
+            const isInitiated = Boolean(attempt && attempt.status !== 'not_initiated');
+            const typeLabel = contact ? getContactTypeLabel(getEffectiveContactType(contact)) : '';
+
+            return (
+              <div
+                key={meta.slot}
+                className={`rounded-xl border p-4 flex flex-col justify-between gap-4 ${
+                  contact && isEmergency
+                    ? 'bg-red-950/25 border-red-500/45'
+                    : contact
+                      ? 'bg-[#0F182D] border-white/12'
+                      : 'bg-[#0B1120]/60 border-dashed border-white/15'
+                }`}
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      {meta.title}
+                    </span>
+                    {contact ? (
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-medium shrink-0 inline-flex items-center gap-1 ${
+                          isEmergency
+                            ? 'bg-red-600/25 text-red-200 border border-red-500/40'
+                            : 'bg-violet-500/15 text-violet-200 border border-violet-400/30'
+                        }`}
+                      >
+                        {isEmergency ? (
+                          <ShieldAlert className="w-3 h-3" />
+                        ) : (
+                          <Users className="w-3 h-3" />
+                        )}
+                        <span>{isEmergency ? 'Official Service' : typeLabel}</span>
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-500">Not set</span>
+                    )}
+                  </div>
+
+                  {contact ? (
+                    <>
+                      <p className="text-base font-semibold text-white leading-snug">
+                        {contact.name}
+                      </p>
+                      <p
+                        className={`text-sm font-mono tabular-nums ${
+                          isEmergency ? 'text-red-200' : 'text-slate-300'
+                        }`}
+                      >
+                        {contact.phone}
+                      </p>
+                      <p className="text-xs text-slate-400">
+                        {isEmergency
+                          ? 'Official 24×7 Police / Fire / Ambulance — manual call only'
+                          : contact.relationship}
+                      </p>
+
+                      {/* Honest Delivery / Initiation Status */}
+                      <div
+                        className={`mt-2 rounded-lg px-2.5 py-2 text-[11px] border flex items-start gap-2 ${
+                          isConfirmed
+                            ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+                            : isInitiated
+                              ? 'bg-amber-950/35 border-amber-500/35 text-amber-100'
+                              : 'bg-white/[0.03] border-white/8 text-slate-400'
+                        }`}
+                      >
+                        {isConfirmed ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <CircleDashed className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        )}
+                        <span className="leading-snug">{formatAttemptStatus(attempt)}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="py-3 space-y-2">
+                      <p className="text-xs text-slate-400 leading-relaxed">
+                        {meta.slot === 3
+                          ? 'Not configured. Add India Emergency Helpline 112 or a third trusted person.'
+                          : 'Not configured. Add a trusted family member or friend.'}
+                      </p>
+                      {onManageContacts && (
+                        <button
+                          type="button"
+                          onClick={onManageContacts}
+                          className="text-xs text-violet-300 hover:text-violet-200 underline underline-offset-4 font-medium"
+                        >
+                          Configure Contact {meta.slot}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {contact && (
+                  <div className="space-y-2 pt-2 border-t border-white/8">
+                    <div className="flex flex-wrap gap-2">
+                      <a
+                        href={toTelHref(contact.phone)}
+                        onClick={() => recordAttempt(slotKey, 'call', 'dialer_opened')}
+                        className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                          isEmergency
+                            ? 'bg-red-600 hover:bg-red-500 text-white'
+                            : 'bg-white/10 hover:bg-white/15 text-white'
+                        }`}
+                      >
+                        {isEmergency ? (
+                          <PhoneCall className="w-3.5 h-3.5" />
+                        ) : (
+                          <Phone className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isEmergency ? 'Call 112' : 'Call'}</span>
+                      </a>
+
+                      {!isEmergency && (
+                        <>
+                          <a
+                            href={toSmsHref([contact.phone], alertMessage)}
+                            onClick={() => recordAttempt(slotKey, 'sms', 'sms_draft_opened')}
+                            className="min-h-[38px] px-3 rounded-lg bg-white/8 hover:bg-white/14 text-slate-100 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            <span>SMS</span>
+                          </a>
+                          <a
+                            href={toWhatsAppHref(contact.phone, alertMessage)}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={() => recordAttempt(slotKey, 'whatsapp', 'whatsapp_opened')}
+                            className="min-h-[38px] px-3 rounded-lg bg-white/8 hover:bg-white/14 text-slate-100 text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <span>WhatsApp</span>
+                          </a>
+                        </>
+                      )}
+                    </div>
+
+                    {isInitiated && !isConfirmed && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          recordAttempt(slotKey, attempt?.channel ?? 'call', 'user_confirmed')
+                        }
+                        className="text-[11px] text-emerald-300 hover:text-emerald-200 underline underline-offset-4"
+                      >
+                        {isEmergency ? 'Confirm I called 112' : 'Confirm I sent / spoke'}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 

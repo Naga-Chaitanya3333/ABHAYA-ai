@@ -61,6 +61,24 @@ export interface MedicalCard {
   updatedAt?: unknown;
 }
 
+export type EmergencyContactType = 'family' | 'trusted_person' | 'emergency_service';
+export type EmergencyContactSlot = 1 | 2 | 3;
+
+export type SosContactChannel = 'call' | 'sms' | 'whatsapp';
+export type SosContactAttemptStatus =
+  | 'not_initiated'
+  | 'dialer_opened'
+  | 'sms_draft_opened'
+  | 'whatsapp_opened'
+  | 'user_confirmed';
+
+export interface SosContactAttempt {
+  slotKey: string;
+  status: SosContactAttemptStatus;
+  channel?: SosContactChannel;
+  updatedAtMs: number;
+}
+
 export interface EmergencyContact {
   id: string;
   ownerId: string;
@@ -71,6 +89,8 @@ export interface EmergencyContact {
   isPrimary: boolean;
   priority: number;
   notes: string;
+  contactType?: EmergencyContactType;
+  slot?: EmergencyContactSlot;
   createdAtMs?: number;
 }
 

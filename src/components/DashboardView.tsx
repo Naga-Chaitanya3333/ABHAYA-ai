@@ -21,6 +21,7 @@ import type {
   SosAlertRecord,
   UserProfile,
 } from '../types/safety';
+import { resolvePrimaryContactSlots } from '../utils/contactSlots';
 import { formatDuration, formatRelativeTime } from '../utils/validation';
 
 const HERO_BANNER_SRC = '/src/assets/images/haven_hero_calm_1797961085350.jpg';
@@ -62,7 +63,7 @@ export function DashboardView({
 }: DashboardViewProps) {
   const { languageMeta, t } = useLanguage();
   const firstName = profile?.fullName?.split(' ')[0] || 'there';
-  const primaryCount = contacts.filter((c) => c.isPrimary).length;
+  const { configuredCount } = resolvePrimaryContactSlots(contacts);
   const medicalReady = Boolean(
     medicalCard && (medicalCard.bloodType || medicalCard.allergies || medicalCard.homeAddress)
   );
@@ -232,11 +233,10 @@ export function DashboardView({
           </div>
           <div>
             <p className="text-2xl font-display font-semibold text-white tabular-nums">
-              {contacts.length}
+              {configuredCount} / 3
             </p>
             <p className="text-xs text-slate-400 mt-1">
-              {t('trustedContactsLabel')}
-              {primaryCount > 0 ? ` · ${primaryCount} primary` : ''}
+              {t('trustedContactsLabel')} · {configuredCount === 3 ? 'All slots set' : 'Primary slots'}
             </p>
           </div>
         </button>

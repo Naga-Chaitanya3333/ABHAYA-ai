@@ -252,6 +252,16 @@ export async function listContacts(uid: string): Promise<EmergencyContact[]> {
     return snap.docs
       .map((d) => {
         const data = d.data();
+        const rawSlot = Number(data.slot);
+        const slot =
+          rawSlot === 1 || rawSlot === 2 || rawSlot === 3
+            ? (rawSlot as 1 | 2 | 3)
+            : undefined;
+        const rawType = data.contactType;
+        const contactType =
+          rawType === 'family' || rawType === 'trusted_person' || rawType === 'emergency_service'
+            ? rawType
+            : undefined;
         return {
           id: d.id,
           ownerId: String(data.ownerId ?? uid),
@@ -262,10 +272,17 @@ export async function listContacts(uid: string): Promise<EmergencyContact[]> {
           isPrimary: Boolean(data.isPrimary),
           priority: Number(data.priority ?? 1),
           notes: String(data.notes ?? ''),
+          ...(contactType ? { contactType } : {}),
+          ...(slot ? { slot } : {}),
           createdAtMs: toMillis(data.createdAt),
         };
       })
-      .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority);
+      .sort(
+        (a, b) =>
+          Number(b.isPrimary) - Number(a.isPrimary) ||
+          (a.slot ?? 99) - (b.slot ?? 99) ||
+          a.priority - b.priority
+      );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -277,30 +294,46 @@ export async function createContact(
 ): Promise<EmergencyContact> {
   const id = safeId('cnt');
   const path = `users/${uid}/contacts/${id}`;
-  const payload = {
+  const isEmergency = input.contactType === 'emergency_service';
+  const payload: Record<string, unknown> = {
     ownerId: uid,
     name: clampString(input.name, FIELD_LIMITS.contactName),
-    relationship: clampString(input.relationship || 'Family', FIELD_LIMITS.relationship),
-    phone: sanitizePhone(input.phone),
-    email: clampString(input.email, FIELD_LIMITS.email),
+    relationship: clampString(
+      input.relationship || (isEmergency ? 'Emergency Service' : 'Family'),
+      FIELD_LIMITS.relationship
+    ),
+    phone: isEmergency ? '112' : sanitizePhone(input.phone),
+    email: isEmergency ? '' : clampString(input.email, FIELD_LIMITS.email),
     isPrimary: Boolean(input.isPrimary),
     priority: Math.min(10, Math.max(1, Math.round(input.priority || 1))),
     notes: clampString(input.notes, FIELD_LIMITS.contactNotes),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (
+    input.contactType === 'family' ||
+    input.contactType === 'trusted_person' ||
+    input.contactType === 'emergency_service'
+  ) {
+    payload.contactType = input.contactType;
+  }
+  if (input.slot === 1 || input.slot === 2 || input.slot === 3) {
+    payload.slot = input.slot;
+  }
   try {
     await setDoc(doc(db, 'users', uid, 'contacts', id), payload);
     return {
       id,
       ownerId: uid,
-      name: payload.name,
-      relationship: payload.relationship,
-      phone: payload.phone,
-      email: payload.email,
-      isPrimary: payload.isPrimary,
-      priority: payload.priority,
-      notes: payload.notes,
+      name: String(payload.name),
+      relationship: String(payload.relationship),
+      phone: String(payload.phone),
+      email: String(payload.email),
+      isPrimary: Boolean(payload.isPrimary),
+      priority: Number(payload.priority),
+      notes: String(payload.notes),
+      ...(payload.contactType ? { contactType: payload.contactType as EmergencyContact['contactType'] } : {}),
+      ...(payload.slot ? { slot: payload.slot as EmergencyContact['slot'] } : {}),
       createdAtMs: Date.now(),
     };
   } catch (error) {
@@ -314,29 +347,54 @@ export async function updateContact(
   input: Omit<EmergencyContact, 'id' | 'ownerId' | 'createdAtMs'>
 ): Promise<void> {
   const path = `users/${uid}/contacts/${contactId}`;
+  const isEmergency = input.contactType === 'emergency_service';
+  const payload: Record<string, unknown> = {
+    name: clampString(input.name, FIELD_LIMITS.contactName),
+    relationship: clampString(
+      input.relationship || (isEmergency ? 'Emergency Service' : 'Family'),
+      FIELD_LIMITS.relationship
+    ),
+    phone: isEmergency ? '112' : sanitizePhone(input.phone),
+    email: isEmergency ? '' : clampString(input.email, FIELD_LIMITS.email),
+    isPrimary: Boolean(input.isPrimary),
+    priority: Math.min(10, Math.max(1, Math.round(input.priority || 1))),
+    notes: clampString(input.notes, FIELD_LIMITS.contactNotes),
+    updatedAt: serverTimestamp(),
+  };
+  if (
+    input.contactType === 'family' ||
+    input.contactType === 'trusted_person' ||
+    input.contactType === 'emergency_service'
+  ) {
+    payload.contactType = input.contactType;
+  }
+  if (input.slot === 1 || input.slot === 2 || input.slot === 3) {
+    payload.slot = input.slot;
+  }
   try {
-    await updateDoc(doc(db, 'users', uid, 'contacts', contactId), {
-      name: clampString(input.name, FIELD_LIMITS.contactName),
-      relationship: clampString(input.relationship || 'Family', FIELD_LIMITS.relationship),
-      phone: sanitizePhone(input.phone),
-      email: clampString(input.email, FIELD_LIMITS.email),
-      isPrimary: Boolean(input.isPrimary),
-      priority: Math.min(10, Math.max(1, Math.round(input.priority || 1))),
-      notes: clampString(input.notes, FIELD_LIMITS.contactNotes),
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'users', uid, 'contacts', contactId), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
-export async function setContactPrimary(uid: string, contactId: string, isPrimary: boolean): Promise<void> {
+export async function setContactPrimary(
+  uid: string,
+  contactId: string,
+  isPrimary: boolean,
+  slot?: 1 | 2 | 3
+): Promise<void> {
   const path = `users/${uid}/contacts/${contactId}`;
+  const updateData: Record<string, unknown> = {
+    isPrimary,
+    updatedAt: serverTimestamp(),
+  };
+  if (slot === 1 || slot === 2 || slot === 3) {
+    updateData.slot = slot;
+    updateData.priority = slot;
+  }
   try {
-    await updateDoc(doc(db, 'users', uid, 'contacts', contactId), {
-      isPrimary,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'users', uid, 'contacts', contactId), updateData);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

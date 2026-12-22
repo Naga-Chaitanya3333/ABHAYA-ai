@@ -312,6 +312,9 @@ async function createServer() {
       next: (err?: unknown) => void
     ) => {
       if (err && typeof err === 'object' && ('status' in err || 'type' in err)) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.setHeader('Cache-Control', 'no-store');
         const status = Number((err as { status?: unknown }).status) || 400;
         const type = String((err as { type?: unknown }).type ?? '');
         if (status === 413 || type === 'entity.too.large') {

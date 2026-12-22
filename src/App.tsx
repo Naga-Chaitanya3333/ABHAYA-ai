@@ -58,6 +58,7 @@ import type {
   ActivityCategory,
   ActivityLogRecord,
   EmergencyContact,
+  EmergencyContactSlot,
   GeoLocationData,
   LocationShareRecord,
   MedicalCard,
@@ -404,7 +405,8 @@ export default function App() {
         tracker.startWatching();
       }
 
-      const primaryCount = contacts.filter((c) => c.isPrimary).length || contacts.length;
+      // Honest count: browser SOS activation never delivers carrier SMS or calls automatically.
+      const contactsNotifiedCount = 0;
       const lat = freshLoc?.latitude ?? tracker.location?.latitude ?? tracker.lastKnownLocation?.latitude;
       const lng = freshLoc?.longitude ?? tracker.location?.longitude ?? tracker.lastKnownLocation?.longitude;
       const acc = freshLoc?.accuracy ?? tracker.location?.accuracy ?? tracker.lastKnownLocation?.accuracy;
@@ -425,13 +427,13 @@ export default function App() {
             accuracy: acc,
             addressNote: addressNote.trim() || 'Emergency SOS activated',
             messageSent: updatedMsg,
-            contactsNotifiedCount: primaryCount,
+            contactsNotifiedCount,
           });
           setSosAlerts((prev) => [created, ...prev]);
           await recordActivity(
             'sos',
             'Emergency SOS activated',
-            addressNote.trim() || 'Live location sharing initiated.'
+            addressNote.trim() || 'SOS alert opened on this device. Contact alerts require your tap.'
           );
           return;
         } catch {
@@ -449,7 +451,7 @@ export default function App() {
         accuracy: acc,
         addressNote: addressNote.trim() || 'Emergency SOS activated',
         messageSent: updatedMsg,
-        contactsNotifiedCount: primaryCount,
+        contactsNotifiedCount,
         resolutionNote: '',
         createdAtMs: Date.now(),
       };
@@ -464,7 +466,6 @@ export default function App() {
       addressNote,
       alertMessage,
       canCloudSync,
-      contacts,
       effectiveProfile.autoSirenOnSos,
       effectiveProfile.fullName,
       effectiveProfile.shareLocationInSos,
@@ -744,29 +745,48 @@ export default function App() {
     setLocationShares((prev) => prev.filter((s) => s.status === 'active'));
   };
 
-  // Contact CRUD handlers
+  // Contact CRUD handlers (strictly enforcing 3 primary slots without losing legacy records)
+  const sortContacts = (list: EmergencyContact[]) =>
+    [...list].sort(
+      (a, b) =>
+        Number(b.isPrimary) - Number(a.isPrimary) ||
+        (a.slot ?? 99) - (b.slot ?? 99) ||
+        a.priority - b.priority
+    );
+
   const handleSaveContact = async (
     data: Omit<EmergencyContact, 'id' | 'ownerId' | 'createdAtMs'>,
     editingId?: string
   ) => {
+    const conflicting = data.isPrimary && data.slot
+      ? contacts.filter((c) => c.id !== editingId && c.isPrimary && c.slot === data.slot)
+      : [];
+
+    if (canCloudSync && uid && conflicting.length > 0) {
+      await Promise.all(
+        conflicting.map((c) => setContactPrimary(uid, c.id, false).catch(() => {}))
+      );
+    }
+
+    const demoteConflicting = (list: EmergencyContact[]) =>
+      list.map((c) =>
+        conflicting.some((old) => old.id === c.id) ? { ...c, isPrimary: false } : c
+      );
+
     if (editingId) {
       if (canCloudSync && uid) {
         await updateContact(uid, editingId, data);
       }
       setContacts((prev) =>
-        prev
-          .map((c) => (c.id === editingId ? { ...c, ...data } : c))
-          .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority)
+        sortContacts(
+          demoteConflicting(prev).map((c) => (c.id === editingId ? { ...c, ...data } : c))
+        )
       );
       await recordActivity('contact', 'Contact updated', `${data.name} (${data.relationship})`);
     } else {
       if (canCloudSync && uid) {
         const created = await createContact(uid, data);
-        setContacts((prev) =>
-          [...prev, created].sort(
-            (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority
-          )
-        );
+        setContacts((prev) => sortContacts([...demoteConflicting(prev), created]));
       } else {
         const created: EmergencyContact = {
           ...data,
@@ -774,11 +794,7 @@ export default function App() {
           ownerId: uid ?? 'local',
           createdAtMs: Date.now(),
         };
-        setContacts((prev) =>
-          [...prev, created].sort(
-            (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority
-          )
-        );
+        setContacts((prev) => sortContacts([...demoteConflicting(prev), created]));
       }
       await recordActivity('contact', 'Trusted contact added', `${data.name} (${data.relationship})`);
     }
@@ -795,15 +811,29 @@ export default function App() {
     }
   };
 
-  const handleTogglePrimary = async (contactId: string, isPrimary: boolean) => {
+  const handleAssignToSlot = async (contactId: string, slot: EmergencyContactSlot) => {
+    const conflicting = contacts.filter((c) => c.id !== contactId && c.isPrimary && c.slot === slot);
     if (canCloudSync && uid) {
-      await setContactPrimary(uid, contactId, isPrimary);
+      if (conflicting.length > 0) {
+        await Promise.all(
+          conflicting.map((c) => setContactPrimary(uid, c.id, false).catch(() => {}))
+        );
+      }
+      await setContactPrimary(uid, contactId, true, slot);
     }
     setContacts((prev) =>
-      prev
-        .map((c) => (c.id === contactId ? { ...c, isPrimary } : c))
-        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority)
+      sortContacts(
+        prev.map((c) => {
+          if (c.id === contactId) return { ...c, isPrimary: true, slot, priority: slot };
+          if (conflicting.some((old) => old.id === c.id)) return { ...c, isPrimary: false };
+          return c;
+        })
+      )
     );
+    const target = contacts.find((c) => c.id === contactId);
+    if (target) {
+      await recordActivity('contact', 'Primary slot updated', `${target.name} assigned to Contact ${slot}`);
+    }
   };
 
   // Check-in handlers
@@ -1214,15 +1244,22 @@ export default function App() {
               setFakeCallDelayLeft(null);
               pendingFakeCallRef.current = null;
             }}
+            onManageContacts={() => setSection('contacts')}
           />
         )}
 
         {section === 'contacts' && (
           <ContactsView
             contacts={contacts}
+            isSignedIn={Boolean(user)}
+            isVerified={isVerified}
             onSaveContact={handleSaveContact}
             onDeleteContact={handleDeleteContact}
-            onTogglePrimary={handleTogglePrimary}
+            onAssignToSlot={handleAssignToSlot}
+            onOpenAuth={() => {
+              setAuthModalMode('login');
+              setAuthModalOpen(true);
+            }}
             defaultShareText={alertMessage}
           />
         )}
