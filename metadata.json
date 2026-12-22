@@ -1,0 +1,6 @@
+{
+  "name": "ABHAYA 2.0",
+  "description": "Your Safety. Your Voice. Your Power. Personal safety and emergency assistance platform built for India with real SOS alerts, live location sharing, trusted contacts, timed check-ins, and emergency helplines.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

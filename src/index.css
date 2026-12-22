@@ -1,0 +1,121 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-display: "Outfit", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil",
+    "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati",
+    "Noto Sans Gurmukhi", "Noto Sans Oriya", "Noto Sans Arabic", "Noto Sans Ol Chiki",
+    "Noto Sans Meetei Mayek", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Public Sans", "Noto Sans Devanagari", "Noto Sans Telugu", "Noto Sans Tamil",
+    "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati",
+    "Noto Sans Gurmukhi", "Noto Sans Oriya", "Noto Sans Arabic", "Noto Sans Ol Chiki",
+    "Noto Sans Meetei Mayek", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-navy-950: #070b14;
+  --color-navy-900: #0b1120;
+  --color-navy-850: #0f172a;
+  --color-navy-800: #131c31;
+  --color-navy-700: #1c2742;
+  --color-emergency-600: #dc2626;
+  --color-emergency-500: #ef4444;
+  --color-emergency-400: #f87171;
+  --color-accent-600: #7c3aed;
+  --color-accent-500: #8b5cf6;
+  --color-accent-400: #a78bfa;
+}
+
+@layer base {
+  html {
+    background-color: #0b1120;
+    color: #f1f5f9;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: #0b1120;
+    color: #f1f5f9;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    &:focus-visible {
+      outline: 2px solid #8b5cf6;
+      outline-offset: 2px;
+    }
+  }
+}
+
+.abhaya-panel {
+  background-color: rgba(19, 28, 49, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  backdrop-filter: blur(12px);
+}
+
+.abhaya-surface {
+  background-color: #111a2e;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Harmonized dark-navy styling for Leaflet controls & popups */
+.leaflet-container {
+  background: #0f172a;
+  font-family: var(--font-sans);
+  z-index: 1;
+}
+
+.leaflet-control-zoom a {
+  background-color: #131c31 !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(148, 163, 184, 0.25) !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #1c2742 !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(11, 17, 32, 0.84) !important;
+  color: #cbd5e1 !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #c4b5fd !important;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background-color: #131c31 !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

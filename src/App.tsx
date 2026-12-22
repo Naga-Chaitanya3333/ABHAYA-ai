@@ -1,0 +1,1401 @@
+import {
+  LayoutDashboard,
+  Settings,
+  ShieldAlert,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AbhayaLogo } from './components/AbhayaLogo';
+import { AuthModal } from './components/AuthModal';
+import { CheckinView } from './components/CheckinView';
+import { ContactsView } from './components/ContactsView';
+import { DashboardView } from './components/DashboardView';
+import { FakeCallOverlay } from './components/FakeCallOverlay';
+import { GuardianView } from './components/GuardianView';
+import { HistoryView } from './components/HistoryView';
+import { LanguageSelectorModal } from './components/LanguageSelectorModal';
+import { LocationView } from './components/LocationView';
+import { MedicalCardView } from './components/MedicalCardView';
+import { OnboardingModal } from './components/OnboardingModal';
+import { SafetyTipsView } from './components/SafetyTipsView';
+import { SettingsView } from './components/SettingsView';
+import { SosModule } from './components/SosModule';
+import { useAuth } from './context/AuthContext';
+import { useLanguage } from './context/LanguageContext';
+import { FAKE_CALL_PRESETS } from './data/indiaData';
+import { useLocationTracker } from './hooks/useLocationTracker';
+import type { LanguageCode } from './i18n/languages';
+import { safetyAudio } from './services/audioService';
+import {
+  createCheckin,
+  createContact,
+  createLocationShare,
+  createSosAlert,
+  deleteContact,
+  deleteLocationShare,
+  endLocationShare,
+  fetchMedicalCard,
+  finalizeCheckin,
+  listActivity,
+  listCheckins,
+  listContacts,
+  listLocationShares,
+  listSosAlerts,
+  logActivity,
+  resolveSosAlert,
+  saveMedicalCard,
+  setContactPrimary,
+  updateActiveSosLocation,
+  updateCheckinProgress,
+  updateContact,
+  updateLocationShareCoords,
+  updateUserPreferredLanguage,
+  updateUserPrivacySettings,
+  updateUserProfileDetails,
+} from './services/databaseService';
+import type {
+  ActivityCategory,
+  ActivityLogRecord,
+  EmergencyContact,
+  GeoLocationData,
+  LocationShareRecord,
+  MedicalCard,
+  NavSection,
+  SafetyCheckinRecord,
+  SosAlertRecord,
+  TransportMode,
+  UserProfile,
+} from './types/safety';
+import { formatMapsUrl, formatTimestamp, safeId } from './utils/validation';
+
+const STORAGE_KEY_PREFIX = 'abhaya2_local_';
+
+function loadLocal<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_PREFIX + key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveLocal<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_PREFIX + key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export default function App() {
+  const {
+    user,
+    profile,
+    authReady,
+    isVerified,
+    setProfile,
+    refreshVerification,
+    resendVerificationEmail,
+    logout,
+  } = useAuth();
+  const { languageMeta, setLanguage, t } = useLanguage();
+
+  const canCloudSync = Boolean(user && isVerified);
+  const uid = user?.uid ?? null;
+
+  const [section, setSection] = useState<NavSection>('dashboard');
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [languageModalOpen, setLanguageModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+
+  // Local profile fallback when signed out
+  const [localProfile, setLocalProfile] = useState<UserProfile>(() =>
+    loadLocal<UserProfile>('profile', {
+      uid: 'local',
+      fullName: '',
+      email: '',
+      mobile: '',
+      city: '',
+      district: '',
+      state: 'Karnataka',
+      preferredLanguage: 'en',
+      role: 'user',
+      shareLocationInSos: true,
+      includeMedicalInSos: true,
+      autoSirenOnSos: false,
+      defaultCheckinMinutes: 30,
+      sosCountdownSeconds: 3,
+    })
+  );
+
+  const effectiveProfile = profile ?? localProfile;
+
+  // Domain State
+  const [contacts, setContacts] = useState<EmergencyContact[]>(() =>
+    loadLocal<EmergencyContact[]>('contacts', [])
+  );
+  const [medicalCard, setMedicalCard] = useState<MedicalCard | null>(() =>
+    loadLocal<MedicalCard | null>('medical', null)
+  );
+  const [sosAlerts, setSosAlerts] = useState<SosAlertRecord[]>(() =>
+    loadLocal<SosAlertRecord[]>('sosAlerts', [])
+  );
+  const [checkins, setCheckins] = useState<SafetyCheckinRecord[]>(() =>
+    loadLocal<SafetyCheckinRecord[]>('checkins', [])
+  );
+  const [locationShares, setLocationShares] = useState<LocationShareRecord[]>(() =>
+    loadLocal<LocationShareRecord[]>('locationShares', [])
+  );
+  const [activity, setActivity] = useState<ActivityLogRecord[]>(() =>
+    loadLocal<ActivityLogRecord[]>('activity', [])
+  );
+  const [checkedItems, setCheckedItems] = useState<string[]>(() =>
+    loadLocal<string[]>('checklist', [])
+  );
+
+  // Emergency interactive states
+  const [addressNote, setAddressNote] = useState('');
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [sirenActive, setSirenActive] = useState(false);
+  const [strobeActive, setStrobeActive] = useState(false);
+  const [strobeFlashWhite, setStrobeFlashWhite] = useState(false);
+  const [syncWarning, setSyncWarning] = useState('');
+  const [shareReminderDue, setShareReminderDue] = useState(false);
+
+  // Fake call state
+  const [fakeCallActive, setFakeCallActive] = useState<
+    (typeof FAKE_CALL_PRESETS)[number] | null
+  >(null);
+  const [fakeCallDelayLeft, setFakeCallDelayLeft] = useState<number | null>(null);
+  const pendingFakeCallRef = useRef<(typeof FAKE_CALL_PRESETS)[number] | null>(null);
+
+  const tracker = useLocationTracker();
+
+  const activeSos = useMemo(
+    () => sosAlerts.find((a) => a.status === 'active') ?? null,
+    [sosAlerts]
+  );
+
+  const activeCheckin = useMemo(
+    () => checkins.find((c) => c.status === 'active' || c.status === 'overdue') ?? null,
+    [checkins]
+  );
+
+  const activeShare = useMemo(
+    () => locationShares.find((s) => s.status === 'active') ?? null,
+    [locationShares]
+  );
+
+  const [checkinSecondsLeft, setCheckinSecondsLeft] = useState<number>(0);
+
+  // Apply cloud preferredLanguage on profile load if set
+  const appliedLangRef = useRef<string>('');
+  useEffect(() => {
+    if (profile?.preferredLanguage && profile.preferredLanguage !== appliedLangRef.current) {
+      appliedLangRef.current = profile.preferredLanguage;
+      setLanguage(profile.preferredLanguage);
+    }
+  }, [profile?.preferredLanguage, setLanguage]);
+
+  // Hydrate Firestore data when authenticated
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user) {
+      setContacts(loadLocal<EmergencyContact[]>('contacts', []));
+      setMedicalCard(loadLocal<MedicalCard | null>('medical', null));
+      setSosAlerts(loadLocal<SosAlertRecord[]>('sosAlerts', []));
+      setCheckins(loadLocal<SafetyCheckinRecord[]>('checkins', []));
+      setLocationShares(loadLocal<LocationShareRecord[]>('locationShares', []));
+      setActivity(loadLocal<ActivityLogRecord[]>('activity', []));
+      return;
+    }
+
+    let cancelled = false;
+    const loadCloudData = async () => {
+      setSyncWarning('');
+      let hadError = false;
+      const safeLoad = async <T,>(fn: () => Promise<T>, fallback: T): Promise<T> => {
+        try {
+          return await fn();
+        } catch {
+          hadError = true;
+          return fallback;
+        }
+      };
+      const [
+        cloudContacts,
+        cloudMedical,
+        cloudAlerts,
+        cloudCheckins,
+        cloudShares,
+        cloudActivity,
+      ] = await Promise.all([
+        safeLoad(() => listContacts(user.uid), []),
+        safeLoad(() => fetchMedicalCard(user.uid), null),
+        safeLoad(() => listSosAlerts(user.uid), []),
+        safeLoad(() => listCheckins(user.uid), []),
+        safeLoad(() => listLocationShares(user.uid), []),
+        safeLoad(() => listActivity(user.uid), []),
+      ]);
+      if (cancelled) return;
+      setContacts(cloudContacts);
+      setMedicalCard(cloudMedical);
+      setSosAlerts(cloudAlerts);
+      setCheckins(cloudCheckins);
+      setLocationShares(cloudShares);
+      setActivity(cloudActivity);
+      if (hadError) {
+        setSyncWarning(
+          'Some cloud safety records could not be loaded right now. Local emergency tools, SOS, and 112 remain available.'
+        );
+      }
+    };
+
+    void loadCloudData();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user]);
+
+  // Persist local snapshots when not cloud syncing
+  useEffect(() => {
+    if (!canCloudSync) saveLocal('contacts', contacts);
+  }, [contacts, canCloudSync]);
+
+  useEffect(() => {
+    if (!canCloudSync) saveLocal('medical', medicalCard);
+  }, [medicalCard, canCloudSync]);
+
+  useEffect(() => {
+    if (!canCloudSync) saveLocal('sosAlerts', sosAlerts);
+  }, [sosAlerts, canCloudSync]);
+
+  useEffect(() => {
+    if (!canCloudSync) saveLocal('checkins', checkins);
+  }, [checkins, canCloudSync]);
+
+  useEffect(() => {
+    if (!canCloudSync) saveLocal('locationShares', locationShares);
+  }, [locationShares, canCloudSync]);
+
+  useEffect(() => {
+    if (!canCloudSync) saveLocal('activity', activity);
+  }, [activity, canCloudSync]);
+
+  useEffect(() => {
+    saveLocal('checklist', checkedItems);
+  }, [checkedItems]);
+
+  useEffect(() => {
+    return () => {
+      safetyAudio.stopSiren();
+      safetyAudio.stopRingtone();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!strobeActive) {
+      setStrobeFlashWhite(false);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setStrobeFlashWhite((prev) => !prev);
+    }, 180);
+    return () => window.clearInterval(id);
+  }, [strobeActive]);
+
+  const recordActivity = useCallback(
+    async (category: ActivityCategory, title: string, detail: string) => {
+      const localEntry: ActivityLogRecord = {
+        id: safeId('act'),
+        ownerId: uid ?? 'local',
+        category,
+        title,
+        detail,
+        createdAtMs: Date.now(),
+      };
+      if (canCloudSync && uid) {
+        try {
+          const saved = await logActivity(uid, category, title, detail);
+          setActivity((prev) => [saved, ...prev].slice(0, 30));
+          return;
+        } catch {
+          // fallback locally
+        }
+      }
+      setActivity((prev) => [localEntry, ...prev].slice(0, 30));
+    },
+    [canCloudSync, uid]
+  );
+
+  // Persist language change to profile when cloud syncing
+  const handleSelectLanguage = useCallback(
+    (code: LanguageCode) => {
+      appliedLangRef.current = code;
+      setLanguage(code);
+      if (canCloudSync && uid) {
+        void updateUserPreferredLanguage(uid, code).catch(() => {});
+        if (profile) setProfile({ ...profile, preferredLanguage: code });
+      } else {
+        const next = { ...localProfile, preferredLanguage: code };
+        setLocalProfile(next);
+        saveLocal('profile', next);
+      }
+    },
+    [canCloudSync, localProfile, profile, setLanguage, setProfile, uid]
+  );
+
+  // Localized SOS alert message text
+  const alertMessage = useMemo(() => {
+    const lines: string[] = [];
+    const sender = effectiveProfile.fullName || 'ABHAYA 2.0 User';
+    lines.push(`${t('sosAlertHeader')} ${sender}. ${t('sosAlertBody')}`);
+    lines.push(`${formatTimestamp(Date.now())}`);
+    if (effectiveProfile.shareLocationInSos && (tracker.location || tracker.lastKnownLocation)) {
+      const point = tracker.location ?? tracker.lastKnownLocation!;
+      lines.push(
+        `${t('sosLocationLine')}: ${formatMapsUrl(point.latitude, point.longitude)} (±${point.accuracy}m)`
+      );
+    }
+    if (addressNote.trim()) {
+      lines.push(`${t('sosLandmarkLine')}: ${addressNote.trim()}`);
+    }
+    if (effectiveProfile.includeMedicalInSos && medicalCard) {
+      const medBits = [
+        medicalCard.bloodType ? `Blood: ${medicalCard.bloodType}` : '',
+        medicalCard.allergies ? `Allergies: ${medicalCard.allergies}` : '',
+        medicalCard.conditions ? `Conditions: ${medicalCard.conditions}` : '',
+      ].filter(Boolean);
+      if (medBits.length > 0) {
+        lines.push(`${t('sosMedicalLine')}: ${medBits.join(', ')}`);
+      }
+    }
+    lines.push(t('sosAlertFooter'));
+    return lines.join('\n').slice(0, 980);
+  }, [
+    effectiveProfile.fullName,
+    effectiveProfile.shareLocationInSos,
+    effectiveProfile.includeMedicalInSos,
+    tracker.location,
+    tracker.lastKnownLocation,
+    addressNote,
+    medicalCard,
+    t,
+  ]);
+
+  const activateSos = useCallback(
+    async (triggerMethod: 'button' | 'checkin_overdue' | 'quick_action' = 'button') => {
+      safetyAudio.playCountdownBeep(true);
+      safetyAudio.vibrate([400, 200, 400, 200, 600]);
+      setSection('sos');
+
+      if (effectiveProfile.autoSirenOnSos) {
+        const started = safetyAudio.startSiren();
+        if (started) setSirenActive(true);
+      }
+
+      const freshLoc = effectiveProfile.shareLocationInSos
+        ? await tracker.requestOnce()
+        : null;
+      if (effectiveProfile.shareLocationInSos) {
+        tracker.startWatching();
+      }
+
+      const primaryCount = contacts.filter((c) => c.isPrimary).length || contacts.length;
+      const lat = freshLoc?.latitude ?? tracker.location?.latitude ?? tracker.lastKnownLocation?.latitude;
+      const lng = freshLoc?.longitude ?? tracker.location?.longitude ?? tracker.lastKnownLocation?.longitude;
+      const acc = freshLoc?.accuracy ?? tracker.location?.accuracy ?? tracker.lastKnownLocation?.accuracy;
+
+      const updatedMsg = (() => {
+        if (typeof lat === 'number' && typeof lng === 'number') {
+          return `${t('sosAlertHeader')} ${effectiveProfile.fullName || 'ABHAYA User'}. ${t('sosLocationLine')}: ${formatMapsUrl(lat, lng)}${addressNote.trim() ? ` · ${addressNote.trim()}` : ''}`.slice(0, 980);
+        }
+        return alertMessage;
+      })();
+
+      if (canCloudSync && uid) {
+        try {
+          const created = await createSosAlert(uid, {
+            triggerMethod,
+            latitude: lat,
+            longitude: lng,
+            accuracy: acc,
+            addressNote: addressNote.trim() || 'Emergency SOS activated',
+            messageSent: updatedMsg,
+            contactsNotifiedCount: primaryCount,
+          });
+          setSosAlerts((prev) => [created, ...prev]);
+          await recordActivity(
+            'sos',
+            'Emergency SOS activated',
+            addressNote.trim() || 'Live location sharing initiated.'
+          );
+          return;
+        } catch {
+          // fallback locally
+        }
+      }
+
+      const localAlert: SosAlertRecord = {
+        id: safeId('sos'),
+        ownerId: uid ?? 'local',
+        status: 'active',
+        triggerMethod,
+        latitude: lat,
+        longitude: lng,
+        accuracy: acc,
+        addressNote: addressNote.trim() || 'Emergency SOS activated',
+        messageSent: updatedMsg,
+        contactsNotifiedCount: primaryCount,
+        resolutionNote: '',
+        createdAtMs: Date.now(),
+      };
+      setSosAlerts((prev) => [localAlert, ...prev]);
+      await recordActivity(
+        'sos',
+        'Emergency SOS activated',
+        addressNote.trim() || 'Emergency alert active on this device.'
+      );
+    },
+    [
+      addressNote,
+      alertMessage,
+      canCloudSync,
+      contacts,
+      effectiveProfile.autoSirenOnSos,
+      effectiveProfile.fullName,
+      effectiveProfile.shareLocationInSos,
+      recordActivity,
+      t,
+      tracker,
+      uid,
+    ]
+  );
+
+  // Sync updated GPS fix onto active cloud SOS
+  const lastSyncedCoordRef = useRef<string>('');
+  useEffect(() => {
+    if (!canCloudSync || !uid || !activeSos || !tracker.location) return;
+    const coordKey = `${tracker.location.latitude.toFixed(4)},${tracker.location.longitude.toFixed(4)}`;
+    if (lastSyncedCoordRef.current === coordKey) return;
+    lastSyncedCoordRef.current = coordKey;
+    void updateActiveSosLocation(uid, activeSos.id, {
+      latitude: tracker.location.latitude,
+      longitude: tracker.location.longitude,
+      accuracy: tracker.location.accuracy,
+      messageSent: alertMessage,
+    }).catch(() => {});
+  }, [activeSos, alertMessage, canCloudSync, tracker.location, uid]);
+
+  // Sync updated GPS fix onto active location share session
+  const lastShareCoordRef = useRef<string>('');
+  useEffect(() => {
+    if (!activeShare || !tracker.location) return;
+    const coordKey = `${activeShare.id}:${tracker.location.latitude.toFixed(4)},${tracker.location.longitude.toFixed(4)}`;
+    if (lastShareCoordRef.current === coordKey) return;
+    lastShareCoordRef.current = coordKey;
+    setLocationShares((prev) =>
+      prev.map((s) =>
+        s.id === activeShare.id
+          ? {
+              ...s,
+              latitude: tracker.location!.latitude,
+              longitude: tracker.location!.longitude,
+              accuracy: tracker.location!.accuracy,
+              updatedAtMs: Date.now(),
+            }
+          : s
+      )
+    );
+    if (canCloudSync && uid) {
+      void updateLocationShareCoords(uid, activeShare.id, {
+        latitude: tracker.location.latitude,
+        longitude: tracker.location.longitude,
+        accuracy: tracker.location.accuracy,
+      }).catch(() => {});
+    }
+  }, [activeShare, canCloudSync, tracker.location, uid]);
+
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      setCountdown(null);
+      void activateSos('button');
+      return;
+    }
+    safetyAudio.playCountdownBeep(false);
+    safetyAudio.vibrate(150);
+    const id = window.setTimeout(() => {
+      setCountdown((prev) => (prev !== null ? prev - 1 : null));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [activateSos, countdown]);
+
+  useEffect(() => {
+    if (fakeCallDelayLeft === null) return;
+    if (fakeCallDelayLeft <= 0) {
+      setFakeCallDelayLeft(null);
+      if (pendingFakeCallRef.current) {
+        setFakeCallActive(pendingFakeCallRef.current);
+        pendingFakeCallRef.current = null;
+      }
+      return;
+    }
+    const id = window.setTimeout(() => {
+      setFakeCallDelayLeft((prev) => (prev !== null ? prev - 1 : null));
+    }, 1000);
+    return () => window.clearTimeout(id);
+  }, [fakeCallDelayLeft]);
+
+  useEffect(() => {
+    if (!activeCheckin) {
+      setCheckinSecondsLeft(0);
+      return;
+    }
+    const tick = () => {
+      const remaining = Math.floor((activeCheckin.dueAtMs - Date.now()) / 1000);
+      setCheckinSecondsLeft(remaining);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [activeCheckin]);
+
+  useEffect(() => {
+    if (!activeCheckin || activeCheckin.status === 'overdue' || checkinSecondsLeft > 0) return;
+    if (Date.now() < activeCheckin.dueAtMs) return;
+
+    safetyAudio.playCountdownBeep(true);
+    safetyAudio.vibrate([300, 200, 300]);
+    setCheckins((prev) =>
+      prev.map((c) => (c.id === activeCheckin.id ? { ...c, status: 'overdue' } : c))
+    );
+    if (canCloudSync && uid) {
+      void updateCheckinProgress(uid, activeCheckin.id, {
+        status: 'overdue',
+        dueAtMs: activeCheckin.dueAtMs,
+        durationMinutes: activeCheckin.durationMinutes,
+        notes: activeCheckin.notes,
+      }).catch(() => {});
+    }
+  }, [activeCheckin, canCloudSync, checkinSecondsLeft, uid]);
+
+  // Live check-in reminder timer during active location share sessions (while tab is open)
+  useEffect(() => {
+    setShareReminderDue(false);
+    if (!activeShare || activeShare.reminderMinutes <= 0) return;
+    const intervalMs = activeShare.reminderMinutes * 60 * 1000;
+    const id = window.setInterval(() => {
+      setShareReminderDue(true);
+      safetyAudio.playCountdownBeep(false);
+      safetyAudio.vibrate([200, 100, 200]);
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [activeShare]);
+
+  const handleStartSosTrigger = () => {
+    setSection('sos');
+    if (activeSos) return;
+    const secs = effectiveProfile.sosCountdownSeconds;
+    if (secs <= 0) {
+      void activateSos('button');
+    } else {
+      setCountdown(secs);
+    }
+  };
+
+  const handleResolveSos = async (
+    alertId: string,
+    status: 'resolved' | 'false_alarm',
+    note: string
+  ) => {
+    if (sirenActive) {
+      safetyAudio.stopSiren();
+      setSirenActive(false);
+    }
+    setStrobeActive(false);
+    tracker.stopWatching();
+
+    if (canCloudSync && uid) {
+      try {
+        await resolveSosAlert(uid, alertId, status, note);
+      } catch {
+        setSyncWarning(
+          'SOS alert was closed on this device, but cloud sync could not confirm the update right now.'
+        );
+      }
+    }
+    setSosAlerts((prev) =>
+      prev.map((a) =>
+        a.id === alertId
+          ? { ...a, status, resolutionNote: note, resolvedAtMs: Date.now() }
+          : a
+      )
+    );
+    await recordActivity(
+      'sos',
+      status === 'resolved' ? 'SOS resolved safely' : 'SOS marked false alarm',
+      note || 'Alert closed.'
+    );
+  };
+
+  const handleToggleSiren = () => {
+    if (sirenActive) {
+      safetyAudio.stopSiren();
+      setSirenActive(false);
+    } else {
+      const ok = safetyAudio.startSiren();
+      setSirenActive(ok);
+    }
+  };
+
+  const handleScheduleFakeCall = (
+    preset: (typeof FAKE_CALL_PRESETS)[number],
+    delaySeconds: number
+  ) => {
+    if (delaySeconds <= 0) {
+      setFakeCallActive(preset);
+    } else {
+      pendingFakeCallRef.current = preset;
+      setFakeCallDelayLeft(delaySeconds);
+    }
+  };
+
+  // Location Share Handlers
+  const handleStartShare = async (input: {
+    label: string;
+    coords: GeoLocationData;
+    destinationName: string;
+    destinationLat?: number;
+    destinationLng?: number;
+    sharedWithSummary: string;
+    reminderMinutes: number;
+  }) => {
+    if (canCloudSync && uid) {
+      const created = await createLocationShare(uid, {
+        label: input.label,
+        latitude: input.coords.latitude,
+        longitude: input.coords.longitude,
+        accuracy: input.coords.accuracy,
+        destinationName: input.destinationName,
+        destinationLat: input.destinationLat,
+        destinationLng: input.destinationLng,
+        sharedWithSummary: input.sharedWithSummary,
+        reminderMinutes: input.reminderMinutes,
+      });
+      setLocationShares((prev) => [created, ...prev]);
+    } else {
+      const now = Date.now();
+      const localShare: LocationShareRecord = {
+        id: safeId('loc'),
+        ownerId: uid ?? 'local',
+        label: input.label,
+        status: 'active',
+        latitude: input.coords.latitude,
+        longitude: input.coords.longitude,
+        accuracy: input.coords.accuracy,
+        destinationName: input.destinationName,
+        destinationLat: input.destinationLat,
+        destinationLng: input.destinationLng,
+        sharedWithSummary: input.sharedWithSummary,
+        reminderMinutes: input.reminderMinutes,
+        createdAtMs: now,
+        updatedAtMs: now,
+      };
+      setLocationShares((prev) => [localShare, ...prev]);
+    }
+    await recordActivity(
+      'location',
+      'Live location sharing started',
+      input.destinationName || input.sharedWithSummary || 'Consent-based session active'
+    );
+  };
+
+  const handleEndShare = async (shareId: string, status: 'stopped' | 'completed') => {
+    if (canCloudSync && uid) {
+      await endLocationShare(uid, shareId, status);
+    }
+    const now = Date.now();
+    setLocationShares((prev) =>
+      prev.map((s) => (s.id === shareId ? { ...s, status, endedAtMs: now, updatedAtMs: now } : s))
+    );
+    await recordActivity(
+      'location',
+      status === 'completed' ? 'Journey completed safely' : 'Location sharing stopped',
+      'Session revoked.'
+    );
+  };
+
+  const handleDeleteShare = async (shareId: string) => {
+    if (canCloudSync && uid) {
+      await deleteLocationShare(uid, shareId);
+    }
+    setLocationShares((prev) => prev.filter((s) => s.id !== shareId));
+  };
+
+  const handleClearShareHistory = async () => {
+    if (canCloudSync && uid) {
+      const stopped = locationShares.filter((s) => s.status !== 'active');
+      await Promise.all(stopped.map((s) => deleteLocationShare(uid, s.id).catch(() => {})));
+    }
+    setLocationShares((prev) => prev.filter((s) => s.status === 'active'));
+  };
+
+  // Contact CRUD handlers
+  const handleSaveContact = async (
+    data: Omit<EmergencyContact, 'id' | 'ownerId' | 'createdAtMs'>,
+    editingId?: string
+  ) => {
+    if (editingId) {
+      if (canCloudSync && uid) {
+        await updateContact(uid, editingId, data);
+      }
+      setContacts((prev) =>
+        prev
+          .map((c) => (c.id === editingId ? { ...c, ...data } : c))
+          .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority)
+      );
+      await recordActivity('contact', 'Contact updated', `${data.name} (${data.relationship})`);
+    } else {
+      if (canCloudSync && uid) {
+        const created = await createContact(uid, data);
+        setContacts((prev) =>
+          [...prev, created].sort(
+            (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority
+          )
+        );
+      } else {
+        const created: EmergencyContact = {
+          ...data,
+          id: safeId('cnt'),
+          ownerId: uid ?? 'local',
+          createdAtMs: Date.now(),
+        };
+        setContacts((prev) =>
+          [...prev, created].sort(
+            (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority
+          )
+        );
+      }
+      await recordActivity('contact', 'Trusted contact added', `${data.name} (${data.relationship})`);
+    }
+  };
+
+  const handleDeleteContact = async (contactId: string) => {
+    const target = contacts.find((c) => c.id === contactId);
+    if (canCloudSync && uid) {
+      await deleteContact(uid, contactId);
+    }
+    setContacts((prev) => prev.filter((c) => c.id !== contactId));
+    if (target) {
+      await recordActivity('contact', 'Contact removed', target.name);
+    }
+  };
+
+  const handleTogglePrimary = async (contactId: string, isPrimary: boolean) => {
+    if (canCloudSync && uid) {
+      await setContactPrimary(uid, contactId, isPrimary);
+    }
+    setContacts((prev) =>
+      prev
+        .map((c) => (c.id === contactId ? { ...c, isPrimary } : c))
+        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority)
+    );
+  };
+
+  // Check-in handlers
+  const handleStartCheckin = async (input: {
+    destination: string;
+    transportMode: TransportMode;
+    durationMinutes: number;
+    buddyContactName: string;
+    buddyContactPhone: string;
+    notes: string;
+  }) => {
+    if (canCloudSync && uid) {
+      const created = await createCheckin(uid, input);
+      setCheckins((prev) => [created, ...prev]);
+    } else {
+      const localChk: SafetyCheckinRecord = {
+        ...input,
+        id: safeId('chk'),
+        ownerId: uid ?? 'local',
+        status: 'active',
+        dueAtMs: Date.now() + input.durationMinutes * 60 * 1000,
+        createdAtMs: Date.now(),
+      };
+      setCheckins((prev) => [localChk, ...prev]);
+    }
+    await recordActivity(
+      'checkin',
+      'Safety check-in started',
+      `${input.destination} · ${input.durationMinutes} min`
+    );
+  };
+
+  const handleExtendCheckin = async (extraMinutes: number) => {
+    if (!activeCheckin) return;
+    const baseTime = Math.max(Date.now(), activeCheckin.dueAtMs);
+    const nextDueAtMs = baseTime + extraMinutes * 60 * 1000;
+    const nextDuration = Math.min(240, activeCheckin.durationMinutes + extraMinutes);
+    if (canCloudSync && uid) {
+      await updateCheckinProgress(uid, activeCheckin.id, {
+        status: 'active',
+        dueAtMs: nextDueAtMs,
+        durationMinutes: nextDuration,
+        notes: activeCheckin.notes,
+      });
+    }
+    setCheckins((prev) =>
+      prev.map((c) =>
+        c.id === activeCheckin.id
+          ? { ...c, status: 'active', dueAtMs: nextDueAtMs, durationMinutes: nextDuration }
+          : c
+      )
+    );
+  };
+
+  const handleFinalizeCheckin = async (
+    status: 'safe' | 'escalated' | 'cancelled',
+    note: string
+  ) => {
+    if (!activeCheckin) return;
+    if (canCloudSync && uid) {
+      await finalizeCheckin(uid, activeCheckin.id, status, note);
+    }
+    setCheckins((prev) =>
+      prev.map((c) => (c.id === activeCheckin.id ? { ...c, status, notes: note } : c))
+    );
+    await recordActivity(
+      'checkin',
+      status === 'safe'
+        ? 'Arrived safely'
+        : status === 'escalated'
+          ? 'Check-in escalated to SOS'
+          : 'Check-in cancelled',
+      activeCheckin.destination
+    );
+  };
+
+  const handleSaveMedical = async (data: Omit<MedicalCard, 'ownerId' | 'updatedAt'>) => {
+    if (canCloudSync && uid) {
+      await saveMedicalCard(uid, data);
+    }
+    setMedicalCard({ ...data, ownerId: uid ?? 'local' });
+    await recordActivity(
+      'medical',
+      'Medical safety card updated',
+      data.bloodType ? `Blood group ${data.bloodType}` : 'Health details saved'
+    );
+  };
+
+  const handleSaveProfile = async (details: {
+    fullName: string;
+    mobile: string;
+    city: string;
+    district: string;
+    state: string;
+  }) => {
+    if (canCloudSync && uid) {
+      await updateUserProfileDetails(uid, details);
+      setProfile(profile ? { ...profile, ...details } : null);
+    } else {
+      const next = { ...localProfile, ...details };
+      setLocalProfile(next);
+      saveLocal('profile', next);
+      if (profile) setProfile({ ...profile, ...details });
+    }
+    await recordActivity('account', 'Profile updated', `${details.fullName} · ${details.state}`);
+  };
+
+  const handleSavePrivacy = async (settings: {
+    shareLocationInSos: boolean;
+    includeMedicalInSos: boolean;
+    autoSirenOnSos: boolean;
+    defaultCheckinMinutes: number;
+    sosCountdownSeconds: number;
+  }) => {
+    if (canCloudSync && uid) {
+      await updateUserPrivacySettings(uid, settings);
+      setProfile(profile ? { ...profile, ...settings } : null);
+    } else {
+      const next = { ...localProfile, ...settings };
+      setLocalProfile(next);
+      saveLocal('profile', next);
+      if (profile) setProfile({ ...profile, ...settings });
+    }
+    await recordActivity('account', 'Privacy preferences saved', 'SOS alert settings updated.');
+  };
+
+  const handleCompleteOnboarding = async (res: {
+    language: LanguageCode;
+    state: string;
+    district: string;
+  }) => {
+    handleSelectLanguage(res.language);
+    if (canCloudSync && uid) {
+      await updateUserProfileDetails(uid, {
+        fullName: effectiveProfile.fullName || 'ABHAYA User',
+        mobile: effectiveProfile.mobile || '',
+        city: effectiveProfile.city || '',
+        district: res.district,
+        state: res.state,
+      }).catch(() => {});
+      if (profile) setProfile({ ...profile, state: res.state, district: res.district, preferredLanguage: res.language });
+    } else {
+      const next = {
+        ...localProfile,
+        state: res.state,
+        district: res.district,
+        preferredLanguage: res.language,
+      };
+      setLocalProfile(next);
+      saveLocal('profile', next);
+    }
+    setOnboardingOpen(false);
+  };
+
+  const primaryNav: { id: NavSection; label: string }[] = [
+    { id: 'dashboard', label: t('navDashboard') },
+    { id: 'guardian', label: t('navGuardian') },
+    { id: 'sos', label: t('navSos') },
+    { id: 'contacts', label: t('navContacts') },
+    { id: 'checkin', label: t('navCheckin') },
+    { id: 'location', label: t('navLocation') },
+  ];
+
+  const firstName = effectiveProfile.fullName?.split(' ')[0] || '';
+
+  return (
+    <div className="min-h-screen bg-[#0B1120] text-[#F1F5F9] flex flex-col">
+      {/* Screen Strobe Overlay */}
+      {strobeActive && (
+        <div
+          className={`fixed inset-0 z-50 flex flex-col items-center justify-center p-8 transition-colors duration-75 ${
+            strobeFlashWhite ? 'bg-white text-slate-950' : 'bg-red-600 text-white'
+          }`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Emergency screen strobe active"
+        >
+          <h2 className="text-4xl font-display font-bold mb-6 text-center">EMERGENCY HELP</h2>
+          <button
+            type="button"
+            onClick={() => setStrobeActive(false)}
+            className="min-h-[52px] px-8 rounded-xl bg-slate-950 text-white text-base font-semibold shadow-xl"
+          >
+            {t('stopStrobe')}
+          </button>
+        </div>
+      )}
+
+      {/* Fake Call Overlay */}
+      {fakeCallActive && (
+        <FakeCallOverlay
+          callerName={fakeCallActive.name}
+          callerLabel={fakeCallActive.label}
+          callerNumber={fakeCallActive.number}
+          onClose={() => setFakeCallActive(null)}
+        />
+      )}
+
+      {/* Language Selector Modal (English + 22 Scheduled Indian Languages) */}
+      {languageModalOpen && (
+        <LanguageSelectorModal
+          onClose={() => setLanguageModalOpen(false)}
+          onSelectLanguage={handleSelectLanguage}
+        />
+      )}
+
+      {/* Optional Region & Language Onboarding Modal */}
+      {onboardingOpen && (
+        <OnboardingModal
+          initialState={effectiveProfile.state || 'Karnataka'}
+          onComplete={(res) => void handleCompleteOnboarding(res)}
+          onClose={() => setOnboardingOpen(false)}
+        />
+      )}
+
+      {/* Authentication Modal */}
+      {authModalOpen && (
+        <AuthModal initialMode={authModalMode} onClose={() => setAuthModalOpen(false)} />
+      )}
+
+      {/* Top Bar — Strict 3-Zone Contract */}
+      <header className="sticky top-0 z-30 h-16 bg-[#0B1120]/90 backdrop-blur-md border-b border-white/8">
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
+          <button
+            type="button"
+            onClick={() => setSection('dashboard')}
+            className="flex items-center gap-2.5 text-lg font-display font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <AbhayaLogo size={26} />
+            <span>{t('appName')}</span>
+          </button>
+
+          <nav className="hidden md:flex items-center gap-6" aria-label="Primary">
+            {primaryNav.map((item) => {
+              const isActive = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSection(item.id)}
+                  className={`py-1 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors cursor-pointer ${
+                    isActive
+                      ? item.id === 'sos'
+                        ? 'text-red-300 border-red-500'
+                        : 'text-white border-violet-500'
+                      : 'text-slate-400 hover:text-white border-transparent'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="flex items-center shrink-0">
+            {user ? (
+              <button
+                type="button"
+                onClick={() => setSection('settings')}
+                className="min-h-[38px] px-4 rounded-lg bg-[#131C31] hover:bg-[#1C2742] border border-white/12 text-xs font-medium text-white whitespace-nowrap shrink-0 transition-colors"
+              >
+                {firstName || t('navSettings')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthModalMode('login');
+                  setAuthModalOpen(true);
+                }}
+                className="min-h-[38px] px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors"
+              >
+                {t('navSignIn')}
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 md:pb-12">
+        {syncWarning && (
+          <div
+            role="alert"
+            className="mb-6 rounded-xl bg-amber-950/45 border border-amber-500/45 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <p className="text-xs text-amber-100 leading-relaxed">{syncWarning}</p>
+            <button
+              type="button"
+              onClick={() => setSyncWarning('')}
+              className="text-xs font-medium text-amber-200 hover:text-white underline whitespace-nowrap self-start sm:self-auto"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {shareReminderDue && activeShare && (
+          <div
+            role="alert"
+            className="mb-6 rounded-xl bg-violet-950/60 border border-violet-400/55 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <p className="text-sm font-medium text-white">
+              Location share check-in reminder ({activeShare.reminderMinutes} min): Are you safe on your way to{' '}
+              {activeShare.destinationName || activeShare.label}?
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setShareReminderDue(false)}
+                className="min-h-[36px] px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold"
+              >
+                {t('iAmSafe')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShareReminderDue(false);
+                  handleStartSosTrigger();
+                }}
+                className="min-h-[36px] px-3.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold"
+              >
+                {t('triggerSos')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeSos && section !== 'sos' && (
+          <div className="mb-6 rounded-xl bg-red-950/70 border border-red-500/60 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-sm font-medium text-red-100">{t('sosActiveTitle')}</p>
+            <button
+              type="button"
+              onClick={() => setSection('sos')}
+              className="min-h-[38px] px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold whitespace-nowrap self-start sm:self-auto"
+            >
+              {t('openActiveSos')}
+            </button>
+          </div>
+        )}
+
+        {section === 'dashboard' && (
+          <DashboardView
+            profile={effectiveProfile}
+            isSignedIn={Boolean(user)}
+            activeSos={activeSos}
+            activeCheckin={activeCheckin}
+            activeShare={activeShare}
+            checkinSecondsLeft={checkinSecondsLeft}
+            contacts={contacts}
+            medicalCard={medicalCard}
+            location={tracker.location ?? tracker.lastKnownLocation}
+            activity={activity}
+            onNavigate={setSection}
+            onQuickSos={handleStartSosTrigger}
+            onOpenAuth={(mode) => {
+              setAuthModalMode(mode);
+              setAuthModalOpen(true);
+            }}
+            onOpenLanguage={() => setLanguageModalOpen(true)}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+          />
+        )}
+
+        {section === 'guardian' && (
+          <GuardianView
+            profile={effectiveProfile}
+            contacts={contacts}
+            location={tracker.location}
+            lastKnownLocation={tracker.lastKnownLocation}
+            locationStatus={tracker.status}
+            activeSos={activeSos}
+            activeCheckin={activeCheckin}
+            alertMessage={alertMessage}
+            onTriggerSos={handleStartSosTrigger}
+            onNavigate={setSection}
+            onOpenLanguage={() => setLanguageModalOpen(true)}
+            onRequestLocation={tracker.requestOnce}
+            onStartQuickFakeCall={() => setFakeCallActive(FAKE_CALL_PRESETS[0])}
+            onToggleSiren={handleToggleSiren}
+          />
+        )}
+
+        {section === 'sos' && (
+          <SosModule
+            activeSos={activeSos}
+            countdown={countdown}
+            countdownSecondsSetting={effectiveProfile.sosCountdownSeconds}
+            sirenActive={sirenActive}
+            strobeActive={strobeActive}
+            location={tracker.location ?? tracker.lastKnownLocation}
+            isLastKnownLocation={!tracker.location && Boolean(tracker.lastKnownLocation)}
+            locationStatus={tracker.status}
+            contacts={contacts}
+            alertMessage={alertMessage}
+            addressNote={addressNote}
+            onAddressNoteChange={setAddressNote}
+            onStartSos={handleStartSosTrigger}
+            onCancelCountdown={() => setCountdown(null)}
+            onResolveSos={(status, note) => {
+              if (activeSos) void handleResolveSos(activeSos.id, status, note);
+            }}
+            onToggleSiren={handleToggleSiren}
+            onToggleStrobe={() => setStrobeActive((v) => !v)}
+            onLocateNow={() => void tracker.requestOnce()}
+            onScheduleFakeCall={handleScheduleFakeCall}
+            fakeCallDelayLeft={fakeCallDelayLeft}
+            onCancelFakeCall={() => {
+              setFakeCallDelayLeft(null);
+              pendingFakeCallRef.current = null;
+            }}
+          />
+        )}
+
+        {section === 'contacts' && (
+          <ContactsView
+            contacts={contacts}
+            onSaveContact={handleSaveContact}
+            onDeleteContact={handleDeleteContact}
+            onTogglePrimary={handleTogglePrimary}
+            defaultShareText={alertMessage}
+          />
+        )}
+
+        {section === 'checkin' && (
+          <CheckinView
+            activeCheckin={activeCheckin}
+            secondsLeft={checkinSecondsLeft}
+            defaultDurationMinutes={effectiveProfile.defaultCheckinMinutes}
+            contacts={contacts}
+            checkedItems={checkedItems}
+            onToggleChecklist={(id) =>
+              setCheckedItems((prev) =>
+                prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+              )
+            }
+            onStartCheckin={handleStartCheckin}
+            onExtendCheckin={handleExtendCheckin}
+            onFinalizeCheckin={handleFinalizeCheckin}
+            onEscalateToSos={() => void activateSos('checkin_overdue')}
+          />
+        )}
+
+        {section === 'location' && (
+          <LocationView
+            location={tracker.location}
+            lastKnownLocation={tracker.lastKnownLocation}
+            status={tracker.status}
+            errorMessage={tracker.errorMessage}
+            isWatching={tracker.isWatching}
+            contacts={contacts}
+            activeShare={activeShare}
+            locationShares={locationShares}
+            onRequestOnce={tracker.requestOnce}
+            onStartWatching={tracker.startWatching}
+            onStopWatching={tracker.stopWatching}
+            onStartShare={handleStartShare}
+            onEndShare={handleEndShare}
+            onDeleteShare={handleDeleteShare}
+            onClearShareHistory={handleClearShareHistory}
+          />
+        )}
+
+        {section === 'medical' && (
+          <MedicalCardView
+            card={medicalCard}
+            fullName={effectiveProfile.fullName}
+            onSave={handleSaveMedical}
+          />
+        )}
+
+        {section === 'history' && (
+          <HistoryView
+            sosAlerts={sosAlerts}
+            checkins={checkins}
+            locationShares={locationShares}
+            activity={activity}
+            onResolveAlert={handleResolveSos}
+          />
+        )}
+
+        {section === 'safety' && <SafetyTipsView />}
+
+        {section === 'settings' && (
+          <SettingsView
+            profile={effectiveProfile}
+            isSignedIn={Boolean(user)}
+            isVerified={isVerified}
+            onSaveProfile={handleSaveProfile}
+            onSavePrivacy={handleSavePrivacy}
+            onResendVerification={resendVerificationEmail}
+            onRefreshVerification={refreshVerification}
+            onLogout={logout}
+            onOpenAuth={() => {
+              setAuthModalMode('login');
+              setAuthModalOpen(true);
+            }}
+            onOpenLanguageModal={() => setLanguageModalOpen(true)}
+            onNavigate={setSection}
+          />
+        )}
+      </main>
+
+      <footer className="hidden md:block border-t border-white/8 py-6">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+          <div className="flex items-center gap-3">
+            <span className="font-display font-semibold text-slate-200">{t('appName')}</span>
+            <span aria-hidden="true">·</span>
+            <span>{t('tagline')}</span>
+          </div>
+          <div className="flex items-center gap-6">
+            <button
+              type="button"
+              onClick={() => setLanguageModalOpen(true)}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              {languageMeta.nativeName}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('medical')}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              {t('navMedical')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('history')}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              {t('navHistory')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('safety')}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              {t('navSafety')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('settings')}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              {t('navSettings')}
+            </button>
+            <a href="tel:112" className="text-red-300 hover:text-red-200 font-mono whitespace-nowrap">
+              {t('call112')}
+            </a>
+          </div>
+        </div>
+      </footer>
+
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B1120]/95 backdrop-blur-md border-t border-white/10 pb-safe"
+        aria-label="Mobile navigation"
+      >
+        <div className="grid grid-cols-5 h-14 items-center">
+          {(
+            [
+              ['dashboard', t('navHome'), LayoutDashboard],
+              ['guardian', t('navGuardian'), Sparkles],
+              ['sos', t('navSos'), ShieldAlert],
+              ['contacts', t('navContacts'), Users],
+              ['settings', t('navMore'), Settings],
+            ] as const
+          ).map(([id, label, Icon]) => {
+            const active =
+              section === id ||
+              (id === 'settings' &&
+                ['medical', 'history', 'safety', 'location', 'checkin'].includes(section));
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSection(id)}
+                className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+                  id === 'sos'
+                    ? active
+                      ? 'text-red-400'
+                      : 'text-red-300/90'
+                    : active
+                      ? 'text-violet-300'
+                      : 'text-slate-400'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className="truncate max-w-[68px]">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

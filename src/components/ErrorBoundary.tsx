@@ -1,0 +1,70 @@
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+
+interface Props {
+  children: ReactNode;
+}
+
+interface State {
+  hasError: boolean;
+  message: string;
+}
+
+export class ErrorBoundary extends Component<Props, State> {
+  public state: State = {
+    hasError: false,
+    message: '',
+  };
+
+  public static getDerivedStateFromError(error: Error): State {
+    let message = 'An unexpected error occurred in ABHAYA 2.0.';
+    try {
+      const parsed = JSON.parse(error.message) as { error?: string; operationType?: string };
+      if (parsed && parsed.error) {
+        message = parsed.error.includes('Missing or insufficient permissions')
+          ? 'Your account does not have permission for this action. Please verify your email or sign in again.'
+          : parsed.error;
+      }
+    } catch {
+      if (error.message) message = error.message;
+    }
+    return { hasError: true, message };
+  }
+
+  public componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('ABHAYA boundary caught error:', error, info);
+  }
+
+  private handleReload = () => {
+    this.setState({ hasError: false, message: '' });
+    window.location.reload();
+  };
+
+  public render(): ReactNode {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#0B1120] text-[#F1F5F9] flex items-center justify-center p-6">
+          <div className="abhaya-panel max-w-md w-full rounded-2xl p-8 text-center">
+            <h1 className="text-2xl font-semibold text-white mb-3">Something went wrong</h1>
+            <p className="text-sm text-slate-300 leading-relaxed mb-6">{this.state.message}</p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <button
+                type="button"
+                onClick={this.handleReload}
+                className="px-5 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-colors"
+              >
+                Reload application
+              </button>
+              <a
+                href="tel:112"
+                className="px-5 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-medium transition-colors"
+              >
+                Call 112 Emergency
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}

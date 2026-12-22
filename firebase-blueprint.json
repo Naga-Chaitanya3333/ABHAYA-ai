@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile, Indian location metadata, language preference, and safety/privacy preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "mobile": { "type": "string", "maxLength": 20, "pattern": "^[+0-9\\s\\-()]*$" },
+        "city": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "preferredLanguage": { "type": "string", "maxLength": 10 },
+        "role": { "type": "string", "enum": ["user"] },
+        "shareLocationInSos": { "type": "boolean" },
+        "includeMedicalInSos": { "type": "boolean" },
+        "autoSirenOnSos": { "type": "boolean" },
+        "defaultCheckinMinutes": { "type": "integer" },
+        "sosCountdownSeconds": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "mobile",
+        "city",
+        "state",
+        "role",
+        "shareLocationInSos",
+        "includeMedicalInSos",
+        "autoSirenOnSos",
+        "defaultCheckinMinutes",
+        "sosCountdownSeconds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MedicalCard": {
+      "title": "MedicalCard",
+      "description": "Private first-responder medical safety card for the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bloodType": { "type": "string", "enum": ["", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"] },
+        "allergies": { "type": "string", "maxLength": 300 },
+        "medications": { "type": "string", "maxLength": 300 },
+        "conditions": { "type": "string", "maxLength": 300 },
+        "homeAddress": { "type": "string", "maxLength": 300 },
+        "emergencyNote": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "bloodType", "allergies", "medications", "conditions", "homeAddress", "emergencyNote", "updatedAt"]
+    },
+    "EmergencyContact": {
+      "title": "EmergencyContact",
+      "description": "A trusted emergency contact who receives SOS alerts and check-in notices.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "relationship": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 20, "pattern": "^[+0-9\\s\\-()]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "isPrimary": { "type": "boolean" },
+        "priority": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "relationship", "phone", "email", "isPrimary", "priority", "notes", "createdAt", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "Record of an emergency SOS activation and its resolution status.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["active", "resolved", "false_alarm"] },
+        "triggerMethod": { "type": "string", "enum": ["button", "checkin_overdue", "quick_action"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "addressNote": { "type": "string", "maxLength": 300 },
+        "messageSent": { "type": "string", "maxLength": 1000 },
+        "contactsNotifiedCount": { "type": "integer" },
+        "resolutionNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "status",
+        "triggerMethod",
+        "addressNote",
+        "messageSent",
+        "contactsNotifiedCount",
+        "resolutionNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SafetyCheckin": {
+      "title": "SafetyCheckin",
+      "description": "A timed safety check-in / walk-with-me session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "destination": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "transportMode": { "type": "string", "enum": ["walking", "cab", "transit", "driving", "other"] },
+        "durationMinutes": { "type": "integer" },
+        "buddyContactName": { "type": "string", "maxLength": 100 },
+        "buddyContactPhone": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["active", "overdue", "safe", "escalated", "cancelled"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "dueAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "destination",
+        "transportMode",
+        "durationMinutes",
+        "buddyContactName",
+        "buddyContactPhone",
+        "status",
+        "notes",
+        "dueAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LocationShare": {
+      "title": "LocationShare",
+      "description": "Consent-based private live location or journey sharing session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "stopped", "completed"] },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "accuracy": { "type": "number" },
+        "destinationName": { "type": "string", "maxLength": 160 },
+        "destinationLat": { "type": "number" },
+        "destinationLng": { "type": "number" },
+        "sharedWithSummary": { "type": "string", "maxLength": 300 },
+        "reminderMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "label",
+        "status",
+        "latitude",
+        "longitude",
+        "accuracy",
+        "destinationName",
+        "sharedWithSummary",
+        "reminderMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Append-only log of recent user safety actions and account events.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["sos", "checkin", "contact", "location", "account", "medical"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "detail": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "title", "detail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and privacy preferences."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/MedicalCard" },
+      "description": "Private medical safety card doc (docId must be 'medical')."
+    },
+    "/users/{userId}/contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/EmergencyContact" },
+      "description": "Owner's trusted emergency contacts subcollection."
+    },
+    "/users/{userId}/sosAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "Owner's emergency SOS incident records."
+    },
+    "/users/{userId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/SafetyCheckin" },
+      "description": "Owner's timed safety check-in records."
+    },
+    "/users/{userId}/locationShares/{shareId}": {
+      "schema": { "$ref": "#/entities/LocationShare" },
+      "description": "Owner-only consent-based location sharing and journey records."
+    },
+    "/users/{userId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Owner's append-only recent safety activity log."
+    }
+  }
+}

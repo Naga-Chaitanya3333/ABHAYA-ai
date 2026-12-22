@@ -1,0 +1,1074 @@
+import {
+  AlertTriangle,
+  BookOpen,
+  Clock,
+  Globe,
+  Loader2,
+  MapPin,
+  MessageSquareText,
+  Mic,
+  MicOff,
+  Phone,
+  PhoneCall,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Users,
+  Volume2,
+  VolumeX,
+  WifiOff,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLanguage } from '../context/LanguageContext';
+import { INDIA_HELPLINES, SAFETY_TIPS } from '../data/indiaData';
+import { useVoiceAssistant } from '../hooks/useVoiceAssistant';
+import {
+  askGuardian,
+  checkGuardianHealth,
+  GuardianServiceError,
+} from '../services/guardianService';
+import type {
+  EmergencyContact,
+  GeoLocationData,
+  GuardianActionId,
+  GuardianMessage,
+  GuardianUrgency,
+  NavSection,
+  SafetyCheckinRecord,
+  SosAlertRecord,
+  UserProfile,
+} from '../types/safety';
+import {
+  formatMapsUrl,
+  formatRelativeTime,
+  formatTimestamp,
+  safeId,
+  toSmsHref,
+  toTelHref,
+} from '../utils/validation';
+
+const STORAGE_KEY_GUARDIAN = 'abhaya2_local_guardian_messages';
+
+function loadMessages(): GuardianMessage[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_GUARDIAN);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as GuardianMessage[]).slice(-40) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveMessages(messages: GuardianMessage[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_GUARDIAN, JSON.stringify(messages.slice(-40)));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+const SUGGESTED_PROMPTS = [
+  {
+    id: 'cab',
+    label: 'Cab or auto safety check',
+    text: 'I am taking a cab late in the evening. What practical precautions should I take right now?',
+  },
+  {
+    id: 'followed',
+    label: 'Feeling uncomfortable or followed',
+    text: 'Someone seems to be walking close behind me on a quiet road. What should I do calmly?',
+  },
+  {
+    id: 'workplace',
+    label: 'Workplace or campus harassment',
+    text: 'I am facing repeated harassment at my workplace or college. What are my safe support and reporting options in India?',
+  },
+  {
+    id: 'cyber',
+    label: 'Online stalking or threats',
+    text: 'Someone is threatening and stalking me online. How do I preserve evidence and report safely in India?',
+  },
+  {
+    id: 'elder',
+    label: 'Help for a parent or elder',
+    text: 'My elderly parent feels unwell and alone at home. Which numbers and steps help fastest?',
+  },
+  {
+    id: 'app-help',
+    label: 'How to use ABHAYA 2.0',
+    text: 'How do I set up trusted contacts, timed check-ins, and consent-based live location sharing in ABHAYA 2.0?',
+  },
+] as const;
+
+interface GuardianViewProps {
+  profile: UserProfile;
+  contacts: EmergencyContact[];
+  location: GeoLocationData | null;
+  lastKnownLocation: GeoLocationData | null;
+  locationStatus: string;
+  activeSos: SosAlertRecord | null;
+  activeCheckin: SafetyCheckinRecord | null;
+  alertMessage: string;
+  onTriggerSos: () => void;
+  onNavigate: (section: NavSection) => void;
+  onOpenLanguage: () => void;
+  onRequestLocation: () => Promise<GeoLocationData | null>;
+  onStartQuickFakeCall: () => void;
+  onToggleSiren: () => void;
+}
+
+export function GuardianView({
+  profile,
+  contacts,
+  location,
+  lastKnownLocation,
+  locationStatus,
+  activeSos,
+  activeCheckin,
+  alertMessage,
+  onTriggerSos,
+  onNavigate,
+  onOpenLanguage,
+  onRequestLocation,
+  onStartQuickFakeCall,
+  onToggleSiren,
+}: GuardianViewProps) {
+  const { language, languageMeta, t } = useLanguage();
+  const [messages, setMessages] = useState<GuardianMessage[]>(() => loadMessages());
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [errorState, setErrorState] = useState<{ code: string; message: string } | null>(null);
+  const [health, setHealth] = useState<{ checked: boolean; online: boolean; configured: boolean }>({
+    checked: false,
+    online: typeof navigator !== 'undefined' ? navigator.onLine : true,
+    configured: false,
+  });
+
+  // Explicit opt-in privacy toggles (GPS sharing with AI is OFF by default)
+  const [shareLocationWithAi, setShareLocationWithAi] = useState(false);
+  const [shareRegionWithAi, setShareRegionWithAi] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [showOfflineTips, setShowOfflineTips] = useState(false);
+
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const voice = useVoiceAssistant(languageMeta.bcp47);
+
+  useEffect(() => {
+    saveMessages(messages);
+  }, [messages]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messages, sending]);
+
+  // Monitor browser online/offline state and server AI configuration
+  const refreshHealth = useCallback(async () => {
+    const result = await checkGuardianHealth();
+    setHealth({ checked: true, online: result.online, configured: result.configured });
+  }, []);
+
+  useEffect(() => {
+    void refreshHealth();
+    const onOnline = () => void refreshHealth();
+    const onOffline = () => setHealth({ checked: true, online: false, configured: false });
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [refreshHealth]);
+
+  const effectiveLocation = location ?? lastKnownLocation;
+  const isUsingLastKnown = !location && Boolean(lastKnownLocation);
+  const aiUnavailable =
+    !health.online || (health.checked && !health.configured) || errorState !== null;
+
+  const primaryContacts = useMemo(
+    () =>
+      [...contacts]
+        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.priority - b.priority)
+        .slice(0, 3),
+    [contacts]
+  );
+
+  const handleToggleLocationConsent = async () => {
+    if (!shareLocationWithAi) {
+      setShareLocationWithAi(true);
+      if (!location) {
+        await onRequestLocation();
+      }
+    } else {
+      setShareLocationWithAi(false);
+    }
+  };
+
+  const handleActionClick = (action: GuardianActionId) => {
+    switch (action) {
+      case 'TRIGGER_SOS':
+        onTriggerSos();
+        break;
+      case 'CALL_112':
+        window.location.href = 'tel:112';
+        break;
+      case 'CALL_181':
+        window.location.href = 'tel:181';
+        break;
+      case 'CALL_1091':
+        window.location.href = 'tel:1091';
+        break;
+      case 'CALL_108':
+        window.location.href = 'tel:108';
+        break;
+      case 'CALL_1930':
+        window.location.href = 'tel:1930';
+        break;
+      case 'SHARE_LOCATION':
+        onNavigate('location');
+        break;
+      case 'OPEN_CONTACTS':
+        onNavigate('contacts');
+        break;
+      case 'START_CHECKIN':
+        onNavigate('checkin');
+        break;
+      case 'FAKE_CALL':
+        onStartQuickFakeCall();
+        break;
+      case 'OPEN_SIREN':
+        onToggleSiren();
+        break;
+      case 'SAFETY_TIPS':
+        onNavigate('safety');
+        break;
+    }
+  };
+
+  const getActionMeta = (action: GuardianActionId): { label: string; tone: 'red' | 'default' } => {
+    switch (action) {
+      case 'TRIGGER_SOS':
+        return { label: t('triggerSos'), tone: 'red' };
+      case 'CALL_112':
+        return { label: 'Call 112', tone: 'red' };
+      case 'CALL_181':
+        return { label: 'Call 181 (Women)', tone: 'default' };
+      case 'CALL_1091':
+        return { label: 'Call 1091 (Police)', tone: 'default' };
+      case 'CALL_108':
+        return { label: 'Call 108 (Ambulance)', tone: 'default' };
+      case 'CALL_1930':
+        return { label: 'Call 1930 (Cyber)', tone: 'default' };
+      case 'SHARE_LOCATION':
+        return { label: t('navLocation'), tone: 'default' };
+      case 'OPEN_CONTACTS':
+        return { label: t('navContacts'), tone: 'default' };
+      case 'START_CHECKIN':
+        return { label: t('navCheckin'), tone: 'default' };
+      case 'FAKE_CALL':
+        return { label: t('startFakeCall'), tone: 'default' };
+      case 'OPEN_SIREN':
+        return { label: t('soundSiren'), tone: 'default' };
+      case 'SAFETY_TIPS':
+        return { label: t('navSafety'), tone: 'default' };
+    }
+  };
+
+  const handleSend = useCallback(
+    async (textOverride?: string) => {
+      const prompt = (textOverride ?? input).trim();
+      if (!prompt || sending) return;
+
+      setErrorState(null);
+      setConfirmClear(false);
+      if (!textOverride) setInput('');
+      if (voice.isListening) voice.stopListening();
+
+      const userMsg: GuardianMessage = {
+        id: safeId('g_usr'),
+        role: 'user',
+        text: prompt.slice(0, 1500),
+        languageCode: language,
+        createdAtMs: Date.now(),
+      };
+
+      const nextHistory = [...messages, userMsg];
+      setMessages(nextHistory);
+      setSending(true);
+
+      try {
+        const response = await askGuardian({
+          message: prompt,
+          languageCode: language,
+          history: messages.slice(-8),
+          context: {
+            shareLocation: shareLocationWithAi,
+            shareRegion: shareRegionWithAi,
+            latitude: shareLocationWithAi ? effectiveLocation?.latitude : undefined,
+            longitude: shareLocationWithAi ? effectiveLocation?.longitude : undefined,
+            accuracy: shareLocationWithAi ? effectiveLocation?.accuracy : undefined,
+            isLastKnown: shareLocationWithAi ? isUsingLastKnown : undefined,
+            state: shareRegionWithAi ? profile.state : undefined,
+            city: shareRegionWithAi ? profile.city : undefined,
+            district: shareRegionWithAi ? profile.district : undefined,
+            contactsCount: contacts.length,
+            activeSos: Boolean(activeSos),
+            activeCheckinDestination: activeCheckin?.destination ?? '',
+          },
+        });
+
+        const assistantMsg: GuardianMessage = {
+          id: safeId('g_ai'),
+          role: 'assistant',
+          text: response.reply,
+          languageCode: language,
+          createdAtMs: Date.now(),
+          structured: response,
+        };
+
+        setMessages((prev) => [...prev, assistantMsg].slice(-40));
+        setHealth({ checked: true, online: true, configured: true });
+
+        if (autoSpeak && voice.isTtsSupported) {
+          const spoken = [response.reply, ...response.immediateSteps.slice(0, 3)].join('. ');
+          voice.speakText(assistantMsg.id, spoken);
+        }
+      } catch (err: unknown) {
+        if (err instanceof GuardianServiceError) {
+          setErrorState({ code: err.code, message: err.message });
+          if (err.code === 'offline') {
+            setHealth((prev) => ({ ...prev, checked: true, online: false }));
+          } else if (err.code === 'unconfigured') {
+            setHealth({ checked: true, online: true, configured: false });
+          }
+        } else {
+          setErrorState({
+            code: 'server_error',
+            message:
+              'ABHAYA AI Guardian could not be reached. Please use SOS, 112, or your trusted contacts immediately.',
+          });
+        }
+      } finally {
+        setSending(false);
+      }
+    },
+    [
+      activeCheckin?.destination,
+      activeSos,
+      autoSpeak,
+      contacts.length,
+      effectiveLocation,
+      input,
+      isUsingLastKnown,
+      language,
+      messages,
+      profile.city,
+      profile.district,
+      profile.state,
+      sending,
+      shareLocationWithAi,
+      shareRegionWithAi,
+      voice,
+    ]
+  );
+
+  const handleVoiceToggle = () => {
+    if (voice.isListening) {
+      voice.stopListening();
+      return;
+    }
+    voice.startListening((spokenText) => {
+      setInput((prev) => (prev ? `${prev} ${spokenText}` : spokenText));
+    });
+  };
+
+  const handleClearConversation = () => {
+    voice.stopSpeaking();
+    setMessages([]);
+    setErrorState(null);
+    setConfirmClear(false);
+    try {
+      localStorage.removeItem(STORAGE_KEY_GUARDIAN);
+    } catch {
+      // ignore
+    }
+  };
+
+  const urgencyStyles: Record<
+    GuardianUrgency,
+    { card: string; label: string; labelClass: string }
+  > = {
+    NORMAL: {
+      card: 'bg-[#131C31] border-white/12',
+      label: t('guardianUrgencyNormal'),
+      labelClass: 'text-violet-300',
+    },
+    URGENT: {
+      card: 'bg-amber-950/35 border-amber-500/45',
+      label: t('guardianUrgencyUrgent'),
+      labelClass: 'text-amber-300',
+    },
+    EMERGENCY: {
+      card: 'bg-red-950/55 border-red-500/65',
+      label: t('guardianUrgencyEmergency'),
+      labelClass: 'text-red-200',
+    },
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Always-Ready Independent Emergency Bar (NEVER gated by AI or network) */}
+      <section className="rounded-xl bg-[#131C31] border border-red-500/35 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <ShieldAlert className="w-5 h-5 text-red-400 shrink-0" />
+          <div>
+            <p className="text-sm font-semibold text-white">Immediate emergency actions</p>
+            <p className="text-xs text-slate-400">
+              Always works independently of AI Guardian or internet availability.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onTriggerSos}
+            className="min-h-[40px] px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <ShieldAlert className="w-4 h-4" />
+            <span>{activeSos ? t('openActiveSos') : t('triggerSos')}</span>
+          </button>
+          <a
+            href="tel:112"
+            className="min-h-[40px] px-4 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <PhoneCall className="w-3.5 h-3.5" />
+            <span>{t('call112')}</span>
+          </a>
+          <a
+            href="tel:181"
+            className="min-h-[40px] px-3.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Phone className="w-3.5 h-3.5" />
+            <span>181 Women</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => onNavigate('location')}
+            className="min-h-[40px] px-3.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>{t('navLocation')}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Title, Language & Privacy Controls */}
+      <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2 text-violet-300 text-xs font-medium">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>{t('appName')} · Multilingual Safety Assistant</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-display font-semibold text-white">
+            {t('guardianTitle')}
+          </h1>
+          <p className="text-sm text-slate-400 max-w-2xl leading-relaxed">
+            {t('guardianSubtitle')}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenLanguage}
+            className="min-h-[40px] px-3.5 rounded-lg bg-[#131C31] hover:bg-[#1C2742] border border-white/12 text-xs font-medium text-slate-100 inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Globe className="w-4 h-4 text-violet-300" />
+            <span>{languageMeta.nativeName}</span>
+          </button>
+
+          {messages.length > 0 && !confirmClear && (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="min-h-[40px] px-3.5 rounded-lg bg-[#131C31] hover:bg-red-950/60 border border-white/12 hover:border-red-500/40 text-xs font-medium text-slate-300 hover:text-red-200 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{t('guardianClearChat')}</span>
+            </button>
+          )}
+
+          {confirmClear && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClearConversation}
+                className="min-h-[40px] px-3.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white cursor-pointer"
+              >
+                Confirm delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="min-h-[40px] px-3 rounded-lg bg-white/10 hover:bg-white/15 text-xs text-slate-200 cursor-pointer"
+              >
+                {t('cancel')}
+              </button>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Main Split: Conversation Canvas + Consent & Offline Support Rail */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Conversation Area */}
+        <div className="lg:col-span-8 flex flex-col gap-4">
+          {/* Explicit Offline / Unavailable Honest Fallback */}
+          {aiUnavailable && (
+            <section className="rounded-xl bg-[#131C31] border border-amber-500/45 p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <WifiOff className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="text-sm font-semibold text-white">
+                      {t('guardianOfflineTitle')}
+                    </h2>
+                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                      {errorState?.message ||
+                        (!health.online
+                          ? 'Your device appears offline. AI Guardian requires an internet connection.'
+                          : 'The server AI service is not configured yet.')}
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1.5">{t('guardianOfflineDesc')}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorState(null);
+                    void refreshHealth();
+                  }}
+                  className="text-xs font-medium text-violet-300 hover:text-violet-200 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Retry check
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/10">
+                <a
+                  href="tel:112"
+                  className="min-h-[42px] px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
+                >
+                  <PhoneCall className="w-4 h-4" />
+                  <span>Emergency 112 · Police / Ambulance</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowOfflineTips((v) => !v)}
+                  className="min-h-[42px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-slate-100 text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span>{showOfflineTips ? 'Hide offline guidance' : 'Read offline safety steps'}</span>
+                </button>
+              </div>
+
+              {showOfflineTips && (
+                <div className="space-y-3 pt-2 border-t border-white/10">
+                  {SAFETY_TIPS.slice(0, 3).map((tip) => (
+                    <div key={tip.id} className="space-y-1">
+                      <p className="text-xs font-semibold text-white">{tip.title}</p>
+                      <ul className="space-y-1 text-xs text-slate-300 list-disc pl-4">
+                        {tip.steps.slice(0, 2).map((step, idx) => (
+                          <li key={idx}>{step}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Conversation Stream */}
+          <div className="abhaya-surface rounded-2xl p-4 sm:p-6 min-h-[380px] max-h-[560px] overflow-y-auto space-y-5">
+            {messages.length === 0 ? (
+              <div className="space-y-6 py-4">
+                <div className="text-center max-w-md mx-auto space-y-2">
+                  <ShieldCheck className="w-8 h-8 text-violet-300 mx-auto" />
+                  <h2 className="text-base font-semibold text-white">
+                    Calm, practical guidance in {languageMeta.nativeName}
+                  </h2>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Describe what is happening or ask how to stay safe while commuting, traveling,
+                    at work, or using ABHAYA 2.0. Voice input and text both work here.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {SUGGESTED_PROMPTS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => void handleSend(item.text)}
+                      disabled={sending}
+                      className="rounded-xl bg-[#0B1120]/70 hover:bg-[#1C2742] border border-white/10 hover:border-violet-400/40 p-3.5 text-left transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <p className="text-xs font-semibold text-white">{item.label}</p>
+                      <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{item.text}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((msg) => {
+                if (msg.role === 'user') {
+                  return (
+                    <div key={msg.id} className="flex justify-end">
+                      <div className="max-w-[85%] rounded-2xl bg-violet-600/25 border border-violet-400/35 px-4 py-3 text-sm text-white leading-relaxed">
+                        <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                        <p className="text-[10px] text-violet-200/80 mt-1.5 text-right tabular-nums">
+                          {formatRelativeTime(msg.createdAtMs)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                }
+
+                const structured = msg.structured;
+                const urgency = structured?.urgencyLevel ?? 'NORMAL';
+                const style = urgencyStyles[urgency];
+                const isSpeaking = voice.speakingMessageId === msg.id;
+
+                return (
+                  <article
+                    key={msg.id}
+                    className={`rounded-2xl border p-4 sm:p-5 space-y-4 ${style.card}`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        {urgency === 'EMERGENCY' ? (
+                          <ShieldAlert className="w-4 h-4 text-red-300" />
+                        ) : urgency === 'URGENT' ? (
+                          <AlertTriangle className="w-4 h-4 text-amber-300" />
+                        ) : (
+                          <ShieldCheck className="w-4 h-4 text-violet-300" />
+                        )}
+                        <span className={`text-xs font-semibold ${style.labelClass}`}>
+                          {style.label}
+                        </span>
+                      </div>
+
+                      {voice.isTtsSupported && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const spoken = structured
+                              ? [structured.reply, ...structured.immediateSteps].join('. ')
+                              : msg.text;
+                            voice.speakText(msg.id, spoken);
+                          }}
+                          className="min-h-[30px] px-2.5 rounded-lg bg-white/5 hover:bg-white/10 text-[11px] font-medium text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          {isSpeaking ? (
+                            <>
+                              <VolumeX className="w-3.5 h-3.5 text-violet-300" />
+                              <span>{t('guardianStopSpeaking')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="w-3.5 h-3.5 text-violet-300" />
+                              <span>{t('guardianListen')}</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    <p className="text-sm text-slate-100 leading-relaxed whitespace-pre-wrap break-words">
+                      {msg.text}
+                    </p>
+
+                    {structured && structured.immediateSteps.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <p className="text-xs font-semibold text-slate-200">
+                          {t('guardianImmediateSteps')}
+                        </p>
+                        <ol className="space-y-1.5 text-xs text-slate-200 list-decimal pl-4 leading-relaxed">
+                          {structured.immediateSteps.map((step, i) => (
+                            <li key={i}>{step}</li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+
+                    {structured && structured.recommendedActions.length > 0 && (
+                      <div className="space-y-2 pt-2 border-t border-white/10">
+                        <p className="text-[11px] font-medium text-slate-400">
+                          {t('guardianQuickActions')}
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {structured.recommendedActions.map((action) => {
+                            const meta = getActionMeta(action);
+                            return (
+                              <button
+                                key={action}
+                                type="button"
+                                onClick={() => handleActionClick(action)}
+                                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                                  meta.tone === 'red'
+                                    ? 'bg-red-600 hover:bg-red-500 text-white'
+                                    : 'bg-white/10 hover:bg-white/15 border border-white/12 text-white'
+                                }`}
+                              >
+                                {meta.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {structured && structured.verifiedHelplines.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {structured.verifiedHelplines.map((line) => (
+                          <a
+                            key={line.number}
+                            href={`tel:${line.number}`}
+                            className="min-h-[32px] px-3 rounded-lg bg-[#0B1120]/70 hover:bg-[#0B1120] border border-white/12 text-[11px] text-slate-200 inline-flex items-center gap-1.5"
+                          >
+                            <Phone className="w-3 h-3 text-red-300" />
+                            <span className="font-mono font-semibold text-white">{line.number}</span>
+                            <span className="text-slate-400">{line.name}</span>
+                          </a>
+                        ))}
+                      </div>
+                    )}
+
+                    {structured?.safetyNote && (
+                      <p className="text-[11px] text-slate-300/90 border-t border-white/10 pt-2.5 leading-relaxed">
+                        {structured.safetyNote}
+                      </p>
+                    )}
+
+                    {structured?.disclaimer && (
+                      <p className="text-[11px] text-slate-400 italic leading-relaxed">
+                        {structured.disclaimer}
+                      </p>
+                    )}
+                  </article>
+                );
+              })
+            )}
+
+            {sending && (
+              <div className="flex items-center gap-2.5 text-xs text-violet-200 py-2">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Preparing safety guidance... SOS and 112 remain ready above.</span>
+              </div>
+            )}
+
+            <div ref={endRef} />
+          </div>
+
+          {/* Voice + Text Composer */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleSend();
+            }}
+            className="abhaya-surface rounded-2xl p-4 space-y-3"
+          >
+            {voice.isListening && (
+              <div className="rounded-lg bg-violet-950/50 border border-violet-500/40 px-3.5 py-2 flex items-center justify-between gap-3 text-xs text-violet-100">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Mic className="w-4 h-4 text-violet-300 shrink-0" />
+                  <span className="truncate">
+                    {voice.interimTranscript || t('guardianListening')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={voice.stopListening}
+                  className="text-xs font-semibold text-white underline shrink-0 cursor-pointer"
+                >
+                  Stop
+                </button>
+              </div>
+            )}
+
+            {voice.voiceError && (
+              <div className="rounded-lg bg-amber-950/40 border border-amber-500/35 px-3.5 py-2 flex items-center justify-between gap-3 text-xs text-amber-200">
+                <span>{voice.voiceError}</span>
+                <button
+                  type="button"
+                  onClick={voice.clearVoiceError}
+                  className="text-amber-100 hover:text-white underline shrink-0 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            <label htmlFor="guardian-input" className="sr-only">
+              Safety question or situation
+            </label>
+            <textarea
+              id="guardian-input"
+              rows={2}
+              maxLength={1500}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSend();
+                }
+              }}
+              placeholder={t('guardianPlaceholder')}
+              className="w-full rounded-xl bg-[#0B1120] border border-white/12 focus:border-violet-400 focus:outline-none px-4 py-3 text-sm text-white placeholder:text-slate-500 resize-none"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleVoiceToggle}
+                  aria-label={voice.isListening ? t('guardianListening') : t('guardianSpeak')}
+                  title={
+                    voice.isSttSupported
+                      ? t('guardianSpeak')
+                      : 'Voice input not supported in this browser; type instead'
+                  }
+                  className={`min-h-[40px] px-3.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    voice.isListening
+                      ? 'bg-violet-600 border-violet-400 text-white'
+                      : 'bg-[#0B1120] hover:bg-[#1C2742] border-white/12 text-slate-200'
+                  }`}
+                >
+                  {voice.isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                  <span>{voice.isListening ? 'Stop mic' : t('guardianSpeak')}</span>
+                </button>
+
+                {voice.isTtsSupported && (
+                  <button
+                    type="button"
+                    onClick={() => setAutoSpeak((v) => !v)}
+                    className={`min-h-[40px] px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                      autoSpeak
+                        ? 'bg-violet-600/25 border-violet-400/50 text-violet-100'
+                        : 'bg-[#0B1120] hover:bg-[#1C2742] border-white/12 text-slate-400'
+                    }`}
+                  >
+                    {autoSpeak ? (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    )}
+                    <span>{t('guardianAutoSpeak')}</span>
+                  </button>
+                )}
+
+                {input.length > 1200 && (
+                  <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                    {input.length}/1500
+                  </span>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                disabled={sending || !input.trim()}
+                className="min-h-[42px] px-5 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:bg-white/10 disabled:text-slate-500 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                {sending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                <span>{t('guardianSend')}</span>
+              </button>
+            </div>
+          </form>
+
+          <p className="text-[11px] text-slate-400 leading-relaxed px-1">
+            {t('guardianPrivacyNote')}
+          </p>
+        </div>
+
+        {/* Right Rail: Explicit Privacy Consent + Trusted Contacts + Offline Location */}
+        <aside className="lg:col-span-4 space-y-4">
+          {/* Consent Controls */}
+          <section className="abhaya-surface rounded-2xl p-5 space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Explicit context sharing</h2>
+              <p className="text-xs text-slate-400 mt-1">
+                Optional controls. Nothing is shared silently with AI.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <label className="flex items-start justify-between gap-3 cursor-pointer">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-slate-100">
+                    {t('guardianConsentLocation')}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {shareLocationWithAi
+                      ? effectiveLocation
+                        ? `${isUsingLastKnown ? 'Last known' : 'Current'} ±${effectiveLocation.accuracy}m (${formatRelativeTime(effectiveLocation.timestamp)})`
+                        : locationStatus === 'requesting'
+                          ? 'Requesting GPS...'
+                          : 'GPS unavailable right now'
+                      : 'Off — coordinates are not sent'}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={shareLocationWithAi}
+                  onChange={() => void handleToggleLocationConsent()}
+                  className="mt-0.5 h-4 w-4 accent-violet-500 rounded cursor-pointer"
+                />
+              </label>
+
+              <label className="flex items-start justify-between gap-3 cursor-pointer pt-2 border-t border-white/8">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-medium text-slate-100">
+                    {t('guardianConsentRegion')}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {[profile.city || profile.district, profile.state].filter(Boolean).join(', ') ||
+                      'India (state not set)'}
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={shareRegionWithAi}
+                  onChange={(e) => setShareRegionWithAi(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-violet-500 rounded cursor-pointer"
+                />
+              </label>
+            </div>
+
+            {effectiveLocation && (
+              <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3 space-y-1.5 text-[11px]">
+                <p className="text-slate-300 font-medium">
+                  {isUsingLastKnown ? 'Last known GPS fix' : 'Device GPS ready'}
+                </p>
+                <p className="font-mono text-slate-400 tabular-nums">
+                  {effectiveLocation.latitude.toFixed(5)}, {effectiveLocation.longitude.toFixed(5)} ·
+                  ±{effectiveLocation.accuracy}m
+                </p>
+                <p className="text-slate-500">{formatTimestamp(effectiveLocation.timestamp)}</p>
+                <a
+                  href={formatMapsUrl(effectiveLocation.latitude, effectiveLocation.longitude)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-violet-300 hover:text-violet-200 underline inline-block"
+                >
+                  Open coordinates on map
+                </a>
+              </div>
+            )}
+          </section>
+
+          {/* Saved Trusted Contacts (Always Offline-Accessible) */}
+          <section className="abhaya-surface rounded-2xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-violet-300" />
+                <h2 className="text-sm font-semibold text-white">{t('trustedContactsLabel')}</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('contacts')}
+                className="text-xs text-violet-300 hover:text-violet-200 cursor-pointer"
+              >
+                Manage
+              </button>
+            </div>
+
+            {primaryContacts.length === 0 ? (
+              <p className="text-xs text-slate-400 leading-relaxed">
+                No trusted contacts saved yet. Add family or friends so you can call or SMS them in
+                one tap.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/8">
+                {primaryContacts.map((c) => (
+                  <div key={c.id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-white truncate">{c.name}</p>
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {c.relationship}
+                        {c.isPrimary ? ' · Primary' : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <a
+                        href={toTelHref(c.phone)}
+                        aria-label={`Call ${c.name}`}
+                        className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-white"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                      </a>
+                      <a
+                        href={toSmsHref([c.phone], alertMessage)}
+                        aria-label={`SMS ${c.name}`}
+                        className="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/15 flex items-center justify-center text-white"
+                      >
+                        <MessageSquareText className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Verified Key Helplines */}
+          <section className="abhaya-surface rounded-2xl p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-white">{t('guardianVerifiedHelplines')}</h2>
+            <div className="divide-y divide-white/8">
+              {INDIA_HELPLINES.slice(0, 6).map((line) => (
+                <a
+                  key={line.id}
+                  href={`tel:${line.number}`}
+                  className="py-2 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-slate-100 truncate">{line.name}</p>
+                    <p className="text-[10px] text-slate-400">{line.availability}</p>
+                  </div>
+                  <span className="font-mono text-sm font-semibold text-red-300 tabular-nums shrink-0">
+                    {line.number}
+                  </span>
+                </a>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-400 pt-1 leading-relaxed">
+              ABHAYA AI Guardian does not replace emergency services, police, or doctors.
+            </p>
+          </section>
+
+          {/* Active Timer Shortcut */}
+          {activeCheckin && (
+            <button
+              type="button"
+              onClick={() => onNavigate('checkin')}
+              className="w-full abhaya-surface hover:border-violet-400/40 rounded-2xl p-4 text-left flex items-center gap-3 transition-colors cursor-pointer"
+            >
+              <Clock className="w-4 h-4 text-violet-300 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-white">Active check-in</p>
+                <p className="text-[11px] text-slate-400 truncate">{activeCheckin.destination}</p>
+              </div>
+            </button>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

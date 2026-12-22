@@ -1,0 +1,188 @@
+import type { LanguageCode } from '../i18n/languages';
+import type {
+  GuardianConsentContext,
+  GuardianMessage,
+  GuardianStructuredResponse,
+} from '../types/safety';
+
+export type GuardianErrorCode =
+  | 'offline'
+  | 'unconfigured'
+  | 'rate_limited'
+  | 'auth_key'
+  | 'timeout'
+  | 'invalid_input'
+  | 'invalid_response'
+  | 'server_error';
+
+export class GuardianServiceError extends Error {
+  readonly code: GuardianErrorCode;
+
+  constructor(code: GuardianErrorCode, message: string) {
+    super(message);
+    this.name = 'GuardianServiceError';
+    this.code = code;
+  }
+}
+
+export interface GuardianHealthStatus {
+  online: boolean;
+  configured: boolean;
+}
+
+export async function checkGuardianHealth(): Promise<GuardianHealthStatus> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { online: false, configured: false };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch('/api/guardian/health', {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return { online: true, configured: false };
+    }
+    const data = (await res.json()) as { configured?: unknown };
+    return { online: true, configured: Boolean(data.configured) };
+  } catch {
+    return { online: false, configured: false };
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
+export async function askGuardian(params: {
+  message: string;
+  languageCode: LanguageCode;
+  history: GuardianMessage[];
+  context: GuardianConsentContext;
+}): Promise<GuardianStructuredResponse> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new GuardianServiceError(
+      'offline',
+      'You appear to be offline. AI Guardian needs an internet connection, but SOS, 112, saved contacts, and offline guidance remain available.'
+    );
+  }
+
+  const trimmed = params.message.trim();
+  if (!trimmed) {
+    throw new GuardianServiceError(
+      'invalid_input',
+      'Please type or speak your question before sending.'
+    );
+  }
+
+  const historyPayload = params.history.slice(-8).map((msg) => ({
+    role: msg.role,
+    text: msg.text.slice(0, 800),
+  }));
+
+  const contextPayload: Record<string, unknown> = {
+    shareLocation: params.context.shareLocation,
+    shareRegion: params.context.shareRegion,
+    contactsCount: params.context.contactsCount ?? 0,
+    activeSos: Boolean(params.context.activeSos),
+    activeCheckinDestination: params.context.activeCheckinDestination ?? '',
+  };
+
+  if (params.context.shareRegion) {
+    contextPayload.state = params.context.state ?? '';
+    contextPayload.city = params.context.city ?? '';
+    contextPayload.district = params.context.district ?? '';
+  }
+
+  if (
+    params.context.shareLocation &&
+    typeof params.context.latitude === 'number' &&
+    typeof params.context.longitude === 'number'
+  ) {
+    contextPayload.latitude = params.context.latitude;
+    contextPayload.longitude = params.context.longitude;
+    contextPayload.accuracy = params.context.accuracy;
+    contextPayload.isLastKnown = Boolean(params.context.isLastKnown);
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 25_000);
+
+  try {
+    const res = await fetch('/api/guardian', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: trimmed.slice(0, 1500),
+        languageCode: params.languageCode,
+        history: historyPayload,
+        context: contextPayload,
+      }),
+      signal: controller.signal,
+    });
+
+    let body: unknown = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+
+    if (!res.ok) {
+      const errObj = (body ?? {}) as { code?: unknown; error?: unknown };
+      const code = typeof errObj.code === 'string' ? errObj.code : 'server_error';
+      const msg =
+        typeof errObj.error === 'string'
+          ? errObj.error
+          : 'AI Guardian could not respond right now. Use SOS, call 112, or contact trusted help directly.';
+      const mappedCode: GuardianErrorCode =
+        code === 'unconfigured' ||
+        code === 'rate_limited' ||
+        code === 'auth_key' ||
+        code === 'invalid_input' ||
+        code === 'invalid_response'
+          ? code
+          : 'server_error';
+      throw new GuardianServiceError(mappedCode, msg);
+    }
+
+    const data = body as Partial<GuardianStructuredResponse> | null;
+    if (!data || typeof data.reply !== 'string' || !data.reply.trim()) {
+      throw new GuardianServiceError(
+        'invalid_response',
+        'AI Guardian returned an unexpected response. Use SOS or call 112 for urgent help.'
+      );
+    }
+
+    return {
+      urgencyLevel:
+        data.urgencyLevel === 'EMERGENCY' || data.urgencyLevel === 'URGENT'
+          ? data.urgencyLevel
+          : 'NORMAL',
+      reply: data.reply,
+      immediateSteps: Array.isArray(data.immediateSteps) ? data.immediateSteps : [],
+      recommendedActions: Array.isArray(data.recommendedActions) ? data.recommendedActions : [],
+      verifiedHelplines: Array.isArray(data.verifiedHelplines) ? data.verifiedHelplines : [],
+      safetyNote:
+        typeof data.safetyNote === 'string' && data.safetyNote.trim()
+          ? data.safetyNote
+          : 'ABHAYA AI Guardian has not sent any alert, SMS, or call. Call 112 or tap Trigger SOS for emergencies.',
+      disclaimer: typeof data.disclaimer === 'string' ? data.disclaimer : undefined,
+    };
+  } catch (err: unknown) {
+    if (err instanceof GuardianServiceError) throw err;
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new GuardianServiceError(
+        'timeout',
+        'AI Guardian took too long to respond. For urgent safety needs, tap Trigger SOS or call 112 right now.'
+      );
+    }
+    throw new GuardianServiceError(
+      'offline',
+      'Could not reach ABHAYA AI Guardian. Check your connection—SOS and Indian helplines remain ready offline.'
+    );
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
