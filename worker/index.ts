@@ -1,10 +1,10 @@
-interface CloudflareEnv {
-  GEMINI_API_KEY?: string;
+interface StaticAssetBinding {
+  fetch(request: Request): Promise<Response>;
 }
 
-interface PagesContext {
-  request: Request;
-  env: CloudflareEnv;
+export interface Env {
+  ASSETS: StaticAssetBinding;
+  GEMINI_API_KEY?: string;
 }
 
 const MODEL_NAME = 'gemini-helium';
@@ -13,7 +13,7 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 20;
 const rateBuckets = new Map<string, number[]>();
 
-const API_HEADERS = {
+const API_HEADERS: Record<string, string> = {
   'Content-Type': 'application/json; charset=utf-8',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -79,10 +79,7 @@ const ALLOWED_URGENCY = new Set(['NORMAL', 'URGENT', 'EMERGENCY']);
 const GUARDIAN_RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
-    urgencyLevel: {
-      type: 'string',
-      enum: ['NORMAL', 'URGENT', 'EMERGENCY'],
-    },
+    urgencyLevel: { type: 'string', enum: ['NORMAL', 'URGENT', 'EMERGENCY'] },
     reply: { type: 'string' },
     immediateSteps: { type: 'array', items: { type: 'string' } },
     recommendedActions: {
@@ -126,7 +123,11 @@ const GUARDIAN_RESPONSE_SCHEMA = {
   ],
 };
 
-function jsonResponse(body: unknown, status: number, extraHeaders?: Record<string, string>): Response {
+function jsonResponse(
+  body: unknown,
+  status: number,
+  extraHeaders?: Record<string, string>
+): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { ...API_HEADERS, ...extraHeaders },
@@ -247,10 +248,7 @@ function sanitizeContextSummary(raw: unknown): string {
 
 function extractOutputText(data: unknown): string {
   if (!data || typeof data !== 'object') return '';
-  const obj = data as {
-    output_text?: unknown;
-    outputs?: unknown[];
-  };
+  const obj = data as { output_text?: unknown; outputs?: unknown[] };
   if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
     return obj.output_text.trim();
   }
@@ -274,9 +272,7 @@ function extractOutputText(data: unknown): string {
   return '';
 }
 
-export async function onRequestPost(context: PagesContext): Promise<Response> {
-  const { request, env } = context;
-
+async function handleGuardianPost(request: Request, env: Env): Promise<Response> {
   const clientKey =
     request.headers.get('cf-connecting-ip') ||
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
@@ -300,7 +296,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
       {
         code: 'unconfigured',
         error:
-          'ABHAYA AI Guardian is not configured on Cloudflare yet. Add GEMINI_API_KEY under Pages Settings > Environment variables, or use SOS and call 112 directly.',
+          'ABHAYA AI Guardian is not configured on Cloudflare yet. Add GEMINI_API_KEY under Workers Settings > Variables and Secrets, or use SOS and call 112 directly.',
       },
       503
     );
@@ -415,7 +411,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
           {
             code: 'auth_key',
             error:
-              'AI Guardian credentials need review in Cloudflare environment variables. Emergency SOS and 112 remain fully available.',
+              'AI Guardian credentials need review in Cloudflare Variables and Secrets. Emergency SOS and 112 remain fully available.',
           },
           503
         );
@@ -533,3 +529,48 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
     );
   }
 }
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const { pathname } = url;
+
+    if (pathname.startsWith('/api/')) {
+      if (pathname === '/api/guardian/health') {
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          return jsonResponse(
+            { code: 'method_not_allowed', error: 'Method not allowed.' },
+            405,
+            { Allow: 'GET, HEAD' }
+          );
+        }
+        const configured = Boolean(env.GEMINI_API_KEY?.trim());
+        return jsonResponse(
+          {
+            configured,
+            service: 'ABHAYA AI Guardian',
+          },
+          200
+        );
+      }
+
+      if (pathname === '/api/guardian') {
+        if (request.method !== 'POST') {
+          return jsonResponse(
+            { code: 'method_not_allowed', error: 'Method not allowed. Use POST.' },
+            405,
+            { Allow: 'POST' }
+          );
+        }
+        return handleGuardianPost(request, env);
+      }
+
+      return jsonResponse(
+        { code: 'not_found', error: 'API route not found.' },
+        404
+      );
+    }
+
+    return env.ASSETS.fetch(request);
+  },
+};

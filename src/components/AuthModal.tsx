@@ -12,6 +12,7 @@ import {
   FIELD_LIMITS,
   getFirebaseAuthErrorMessage,
   isValidEmail,
+  validateIndianPhone,
 } from '../utils/validation';
 import { AbhayaLogo } from './AbhayaLogo';
 
@@ -131,9 +132,16 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
       return;
     }
     const cleanEcPhone = emergencyContactPhone.replace(/\+91\s*$/, '').trim();
-    if (cleanEcPhone && !isValidIndianMobile(emergencyContactPhone, true)) {
-      setError('Please enter a valid 10-digit Indian emergency contact mobile number.');
-      return;
+    let normalizedEcPhone = '';
+    if (cleanEcPhone) {
+      const ecCheck = validateIndianPhone(emergencyContactPhone, { allowEmergency112: false });
+      if (!ecCheck.valid) {
+        setError(
+          ecCheck.error || 'Please enter a valid Indian emergency contact phone number.'
+        );
+        return;
+      }
+      normalizedEcPhone = ecCheck.normalized;
     }
 
     setSubmitting(true);
@@ -147,7 +155,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
         district,
         state,
         emergencyContactName,
-        emergencyContactPhone: cleanEcPhone ? formatIndianMobile(emergencyContactPhone) : '',
+        emergencyContactPhone: normalizedEcPhone,
         emergencyContactRelation,
       });
       setNotice(

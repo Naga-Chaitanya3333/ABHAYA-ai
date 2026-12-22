@@ -1,37 +1,50 @@
-# Publishing ABHAYA 2.0 on Cloudflare Pages
+# Deploying ABHAYA 2.0 to Cloudflare Workers
 
-## 1. Cloudflare Pages Build Settings
-Connect your Git repository (or upload via Wrangler) in **Cloudflare Dashboard → Workers & Pages → Create → Pages**:
+ABHAYA 2.0 is configured as a **single Cloudflare Worker with Static Assets** (`wrangler.toml` + `worker/index.ts` + `./dist`). It does **not** use legacy Cloudflare Pages `functions/` or `_redirects` rules.
 
-- **Build command:** `npm run build:client`
-- **Build output directory:** `dist`
-- **Node.js version:** `20` or newer (set `NODE_VERSION=20` if needed)
+## Project Entry Points
+- **Frontend framework:** React 19 + TypeScript + Vite 8 + Tailwind CSS 4
+- **Static output directory:** `./dist` (built by `npm run build:client`)
+- **Worker entry point:** `worker/index.ts` (serves `/api/guardian` and `/api/guardian/health` first via `run_worker_first = ["/api/*"]`, then falls back to `ASSETS` with `not_found_handling = "single-page-application"`)
+- **Wrangler config:** `wrangler.toml` (single authoritative config)
 
-### Included Cloudflare Files
-- `public/_redirects` — SPA fallback (`/* /index.html 200`)
-- `public/_headers` — Security headers (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin-allow-popups` for Firebase Google Sign-In) and asset caching
-- `public/favicon.svg` — ABHAYA shield favicon
-- `functions/api/guardian/health.ts` — Serverless `GET /api/guardian/health`
-- `functions/api/guardian.ts` — Serverless `POST /api/guardian` (uses Gemini REST API securely from the edge; never exposes the key to browsers)
-- `wrangler.toml` — Local/CLI config pointing to `dist`
+## Pre-Deployment Validation (Run Anytime)
+```bash
+npm run verify:cf
+npm run check:rules
+```
+This builds `./dist`, runs `tsc --noEmit`, verifies no conflicting `wrangler.jsonc`/`functions/`/`_redirects` exist, checks every referenced image asset exists in `./dist`, checks zero server secrets appear in client files, and dry-run bundles `worker/index.ts` for Cloudflare Workers (`platform: neutral`).
 
-## 2. Set the AI Guardian Secret (Required for AI Guardian)
-In **Cloudflare Pages → Settings → Variables and Secrets**, add:
+## Cloudflare Workers Git Integration Settings
+In **Cloudflare Dashboard → Workers & Pages → Create → Workers → Connect Git Repository**:
+1. Select your **ABHAYA 2.0** GitHub repository and branch (`main`).
+2. **Build command:** `npm run build:client`
+3. **Deploy command:** `npx wrangler deploy`
+4. **Root directory:** `/` (leave default)
+5. **Node.js version:** `20` or newer
+
+## Required Cloudflare Secret (for ABHAYA AI Guardian)
+In **Worker → Settings → Variables and Secrets**, add:
 - **Name:** `GEMINI_API_KEY`
 - **Type:** **Secret** (encrypted)
 - **Value:** Your Gemini API key
 
-*(Without this key, SOS, Trusted Contacts, Check-ins, Live Location, Medical ID, and Indian helplines still work normally; only AI Guardian shows "not configured".)*
+*(If omitted, SOS, 3 Primary Emergency Contacts, Indian helplines, Check-ins, Live Location, Medical ID, and Multilingual UI continue to work; only AI Guardian reports "not configured".)*
 
-## 3. Authorize Your Cloudflare Domain in Firebase
-For Google Sign-In and cloud sync to work on your published URL:
+## Required Firebase Configuration
 1. Open **Firebase Console → Authentication → Settings → Authorized domains**.
-2. Add your Cloudflare domain (for example `abhaya-2.pages.dev` and any custom domain).
-3. *(Optional)* If you want Email/Password sign-up in addition to Google Sign-In, enable **Email/Password** under **Firebase Console → Authentication → Sign-in method**.
+2. Add your Worker domain (`*.workers.dev` and any custom domain) so Google Sign-In works in production.
+3. *(Optional)* Enable **Email/Password** in **Firebase Console → Authentication → Sign-in method** if you want email registration in addition to Google Sign-In.
+4. Keep Firestore rules deployed from `firestore.rules`.
 
-## 4. Deploy via CLI (Alternative)
+## CLI Deploy (Alternative)
 ```bash
 npm install
-npm run build:client
-npx wrangler pages deploy dist
+npm run verify:cf
+npx wrangler login
+npx wrangler deploy
 ```
+
+## Known Scope Notes (Honest Status)
+- **Admin Dashboard:** Not implemented yet (no admin UI route or admin custom claim; Firestore rules lock `role == 'user'`).
+- **Automated SMS / Push Notifications:** Not implemented yet; alerts open native `tel:` / `sms:` / `wa.me` handoff drafts so the user stays in control.

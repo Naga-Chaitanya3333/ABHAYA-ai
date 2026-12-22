@@ -98,12 +98,37 @@ export function SosModule({
   const [helplineFilter, setHelplineFilter] = useState<'all' | 'national' | 'women' | 'medical' | 'support'>('all');
   const [contactAttempts, setContactAttempts] = useState<Record<string, SosContactAttempt>>({});
 
-  // Reset attempt log cleanly when switching between active SOS incidents
+  // Restore/reset attempt log cleanly when switching between active SOS incidents
   useEffect(() => {
-    setContactAttempts({});
+    if (!activeSos?.id) {
+      setContactAttempts({});
+      return;
+    }
+    try {
+      const saved = localStorage.getItem(`abhaya2_sos_attempts_${activeSos.id}`);
+      setContactAttempts(saved ? (JSON.parse(saved) as Record<string, SosContactAttempt>) : {});
+    } catch {
+      setContactAttempts({});
+    }
   }, [activeSos?.id]);
 
-  const { slotMap, trustedPrimaryList } = useMemo(
+  const updateAttempts = (
+    updater: (prev: Record<string, SosContactAttempt>) => Record<string, SosContactAttempt>
+  ) => {
+    setContactAttempts((prev) => {
+      const next = updater(prev);
+      if (activeSos?.id) {
+        try {
+          localStorage.setItem(`abhaya2_sos_attempts_${activeSos.id}`, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return next;
+    });
+  };
+
+  const { slotMap, trustedPrimaryList, configuredCount } = useMemo(
     () => resolvePrimaryContactSlots(contacts),
     [contacts]
   );
@@ -116,7 +141,7 @@ export function SosModule({
     channel: SosContactChannel,
     status: SosContactAttempt['status']
   ) => {
-    setContactAttempts((prev) => ({
+    updateAttempts((prev) => ({
       ...prev,
       [slotKey]: {
         slotKey,
@@ -129,7 +154,7 @@ export function SosModule({
 
   const recordBulkSmsInitiated = () => {
     const now = Date.now();
-    setContactAttempts((prev) => {
+    updateAttempts((prev) => {
       const next = { ...prev };
       for (const meta of PRIMARY_SLOT_CONFIG) {
         const contact = slotMap[meta.slot];
@@ -166,12 +191,16 @@ export function SosModule({
   };
 
   const initiatedCount = PRIMARY_SLOT_CONFIG.filter((m) => {
+    const contact = slotMap[m.slot];
+    if (!contact) return false;
     const a = contactAttempts[`slot_${m.slot}`];
     return a && a.status !== 'not_initiated';
   }).length;
-  const confirmedCount = PRIMARY_SLOT_CONFIG.filter(
-    (m) => contactAttempts[`slot_${m.slot}`]?.status === 'user_confirmed'
-  ).length;
+  const confirmedCount = PRIMARY_SLOT_CONFIG.filter((m) => {
+    const contact = slotMap[m.slot];
+    if (!contact) return false;
+    return contactAttempts[`slot_${m.slot}`]?.status === 'user_confirmed';
+  }).length;
 
   const filteredHelplines =
     helplineFilter === 'all'
@@ -445,7 +474,9 @@ export function SosModule({
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
             <span className="font-mono tabular-nums text-slate-300">
-              {initiatedCount}/3 initiated · {confirmedCount} confirmed
+              {configuredCount > 0
+                ? `${initiatedCount}/${configuredCount} initiated · ${confirmedCount} confirmed`
+                : '0/3 configured'}
             </span>
             {onManageContacts && (
               <button

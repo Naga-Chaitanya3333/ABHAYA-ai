@@ -164,6 +164,8 @@ export default function App() {
   const [strobeActive, setStrobeActive] = useState(false);
   const [strobeFlashWhite, setStrobeFlashWhite] = useState(false);
   const [syncWarning, setSyncWarning] = useState('');
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [contactsError, setContactsError] = useState('');
   const [shareReminderDue, setShareReminderDue] = useState(false);
 
   // Fake call state
@@ -201,10 +203,28 @@ export default function App() {
     }
   }, [profile?.preferredLanguage, setLanguage]);
 
+  const retryLoadContacts = useCallback(async () => {
+    if (!user) return;
+    setContactsLoading(true);
+    setContactsError('');
+    try {
+      const cloudContacts = await listContacts(user.uid);
+      setContacts(cloudContacts);
+    } catch {
+      setContactsError(
+        'Could not load your saved contacts from cloud storage right now. Check your connection and try again.'
+      );
+    } finally {
+      setContactsLoading(false);
+    }
+  }, [user]);
+
   // Hydrate Firestore data when authenticated
   useEffect(() => {
     if (!authReady) return;
     if (!user) {
+      setContactsLoading(false);
+      setContactsError('');
       setContacts(loadLocal<EmergencyContact[]>('contacts', []));
       setMedicalCard(loadLocal<MedicalCard | null>('medical', null));
       setSosAlerts(loadLocal<SosAlertRecord[]>('sosAlerts', []));
@@ -217,12 +237,20 @@ export default function App() {
     let cancelled = false;
     const loadCloudData = async () => {
       setSyncWarning('');
+      setContactsLoading(true);
+      setContactsError('');
       let hadError = false;
-      const safeLoad = async <T,>(fn: () => Promise<T>, fallback: T): Promise<T> => {
+      let contactsLoadFailed = false;
+      const safeLoad = async <T,>(
+        fn: () => Promise<T>,
+        fallback: T,
+        onFail?: () => void
+      ): Promise<T> => {
         try {
           return await fn();
         } catch {
           hadError = true;
+          onFail?.();
           return fallback;
         }
       };
@@ -234,7 +262,9 @@ export default function App() {
         cloudShares,
         cloudActivity,
       ] = await Promise.all([
-        safeLoad(() => listContacts(user.uid), []),
+        safeLoad(() => listContacts(user.uid), [], () => {
+          contactsLoadFailed = true;
+        }),
         safeLoad(() => fetchMedicalCard(user.uid), null),
         safeLoad(() => listSosAlerts(user.uid), []),
         safeLoad(() => listCheckins(user.uid), []),
@@ -243,6 +273,12 @@ export default function App() {
       ]);
       if (cancelled) return;
       setContacts(cloudContacts);
+      setContactsLoading(false);
+      if (contactsLoadFailed) {
+        setContactsError(
+          'Could not load your saved contacts from cloud storage right now. Check your connection and tap Retry.'
+        );
+      }
       setMedicalCard(cloudMedical);
       setSosAlerts(cloudAlerts);
       setCheckins(cloudCheckins);
@@ -619,6 +655,11 @@ export default function App() {
     }
     setStrobeActive(false);
     tracker.stopWatching();
+    try {
+      localStorage.removeItem(`abhaya2_sos_attempts_${alertId}`);
+    } catch {
+      // ignore storage errors
+    }
 
     if (canCloudSync && uid) {
       try {
@@ -763,9 +804,14 @@ export default function App() {
       : [];
 
     if (canCloudSync && uid && conflicting.length > 0) {
-      await Promise.all(
-        conflicting.map((c) => setContactPrimary(uid, c.id, false).catch(() => {}))
+      const results = await Promise.allSettled(
+        conflicting.map((c) => setContactPrimary(uid, c.id, false))
       );
+      if (results.some((r) => r.status === 'rejected')) {
+        setSyncWarning(
+          'Your contact was saved, but updating the previous slot holder in cloud storage failed. Please refresh Contacts to confirm slot order.'
+        );
+      }
     }
 
     const demoteConflicting = (list: EmergencyContact[]) =>
@@ -812,12 +858,21 @@ export default function App() {
   };
 
   const handleAssignToSlot = async (contactId: string, slot: EmergencyContactSlot) => {
+    const target = contacts.find((c) => c.id === contactId);
+    if (target?.contactType === 'emergency_service' && slot !== 3) {
+      throw new Error('Official Emergency Helpline 112 can only be assigned to Primary Contact 3.');
+    }
     const conflicting = contacts.filter((c) => c.id !== contactId && c.isPrimary && c.slot === slot);
     if (canCloudSync && uid) {
       if (conflicting.length > 0) {
-        await Promise.all(
-          conflicting.map((c) => setContactPrimary(uid, c.id, false).catch(() => {}))
+        const results = await Promise.allSettled(
+          conflicting.map((c) => setContactPrimary(uid, c.id, false))
         );
+        if (results.some((r) => r.status === 'rejected')) {
+          setSyncWarning(
+            'Could not clear the previous slot holder in cloud storage. Please refresh Contacts to verify your 3 slots.'
+          );
+        }
       }
       await setContactPrimary(uid, contactId, true, slot);
     }
@@ -830,7 +885,6 @@ export default function App() {
         })
       )
     );
-    const target = contacts.find((c) => c.id === contactId);
     if (target) {
       await recordActivity('contact', 'Primary slot updated', `${target.name} assigned to Contact ${slot}`);
     }
@@ -1253,6 +1307,9 @@ export default function App() {
             contacts={contacts}
             isSignedIn={Boolean(user)}
             isVerified={isVerified}
+            isLoading={contactsLoading}
+            loadError={contactsError}
+            onRetryLoad={() => void retryLoadContacts()}
             onSaveContact={handleSaveContact}
             onDeleteContact={handleDeleteContact}
             onAssignToSlot={handleAssignToSlot}

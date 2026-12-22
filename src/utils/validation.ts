@@ -143,6 +143,59 @@ export function validateIndianPhone(
   return { valid: true, normalized: formatted };
 }
 
+/**
+ * Returns a canonical digit key for duplicate detection across formatting variants
+ * (e.g. "9876543210", "09876543210", and "+91 98765 43210" all yield "9876543210").
+ */
+export function getIndianPhoneComparisonKey(value: string): string {
+  const digits = extractDigits(value);
+  if (digits === '112') return '112';
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
+}
+
+/**
+ * Converts thrown Firestore JSON error envelopes or Error objects into concise,
+ * user-safe messages without exposing internal UIDs, emails, or raw JSON.
+ */
+export function formatFirestoreErrorForUser(error: unknown, fallback: string): string {
+  let rawMessage = error instanceof Error ? error.message : String(error ?? '');
+  try {
+    const parsed = JSON.parse(rawMessage) as { error?: unknown };
+    if (parsed && typeof parsed.error === 'string') {
+      rawMessage = parsed.error;
+    }
+  } catch {
+    // Plain text error — inspect directly
+  }
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+    return 'You do not have permission to modify these contacts. Please sign in with a verified account and try again.';
+  }
+  if (lower.includes('quota') || lower.includes('resource-exhausted')) {
+    return 'Cloud storage daily quota has been reached. Please try again tomorrow (resets midnight Pacific). Emergency SOS and 112 remain available.';
+  }
+  if (
+    lower.includes('unavailable') ||
+    lower.includes('offline') ||
+    lower.includes('network') ||
+    lower.includes('failed to fetch')
+  ) {
+    return 'Unable to reach cloud storage right now. Check your internet connection and try again.';
+  }
+  if (lower.includes('unauthenticated')) {
+    return 'Your session expired. Please sign in again to manage synced contacts.';
+  }
+  if (lower.includes('not-found')) {
+    return 'This contact no longer exists in cloud storage. Please refresh and try again.';
+  }
+  if (!rawMessage.trim() || rawMessage.trim().startsWith('{')) {
+    return fallback;
+  }
+  return rawMessage.length > 220 ? fallback : rawMessage;
+}
+
 export function clampString(value: string, maxLength: number): string {
   return value.trim().slice(0, maxLength);
 }

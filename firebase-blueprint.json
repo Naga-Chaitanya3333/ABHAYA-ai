@@ -57,7 +57,7 @@
     },
     "EmergencyContact": {
       "title": "EmergencyContact",
-      "description": "A trusted emergency contact who receives SOS alerts and check-in notices.",
+      "description": "Owner-only emergency contact supporting exactly 3 primary slots: Slots 1–2 for family/trusted persons (valid Indian mobile or STD landline, no emergency shortcodes) and Slot 3 for official India Emergency Helpline 112 (empty email) or a third trusted person.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },

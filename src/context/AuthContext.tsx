@@ -20,6 +20,7 @@ import {
 } from '../services/databaseService';
 import { auth, testFirestoreConnection } from '../services/firebase';
 import type { UserProfile } from '../types/safety';
+import { validateIndianPhone } from '../utils/validation';
 
 export interface RegisterInput {
   fullName: string;
@@ -114,19 +115,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         state: pending?.state,
       });
       if (pending?.emergencyContactName && pending?.emergencyContactPhone) {
-        const rel = pending.emergencyContactRelation || 'Family';
-        const isFamily = /mother|father|sister|brother|spouse|partner|family|guardian/i.test(rel);
-        await createContact(firebaseUser.uid, {
-          name: pending.emergencyContactName,
-          phone: pending.emergencyContactPhone,
-          relationship: rel,
-          email: '',
-          isPrimary: true,
-          priority: 1,
-          slot: 1,
-          contactType: isFamily ? 'family' : 'trusted_person',
-          notes: 'Added during registration',
-        }).catch(() => {});
+        const checkedPhone = validateIndianPhone(pending.emergencyContactPhone, {
+          allowEmergency112: false,
+        });
+        if (checkedPhone.valid) {
+          const rel = pending.emergencyContactRelation || 'Family';
+          const isFamily = /mother|father|sister|brother|spouse|partner|family|guardian/i.test(rel);
+          await createContact(firebaseUser.uid, {
+            name: pending.emergencyContactName,
+            phone: checkedPhone.normalized,
+            relationship: rel,
+            email: '',
+            isPrimary: true,
+            priority: 1,
+            slot: 1,
+            contactType: isFamily ? 'family' : 'trusted_person',
+            notes: 'Added during registration',
+          }).catch(() => {});
+        }
       }
       await logActivity(
         firebaseUser.uid,
@@ -248,19 +254,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsVerified(true);
       setProfile(created);
       if (input.emergencyContactName?.trim() && input.emergencyContactPhone?.trim()) {
-        const rel = input.emergencyContactRelation?.trim() || 'Family';
-        const isFamily = /mother|father|sister|brother|spouse|partner|family|guardian/i.test(rel);
-        await createContact(credential.user.uid, {
-          name: input.emergencyContactName.trim(),
-          phone: input.emergencyContactPhone.trim(),
-          relationship: rel,
-          email: '',
-          isPrimary: true,
-          priority: 1,
-          slot: 1,
-          contactType: isFamily ? 'family' : 'trusted_person',
-          notes: 'Added during registration',
-        }).catch(() => {});
+        const checkedPhone = validateIndianPhone(input.emergencyContactPhone, {
+          allowEmergency112: false,
+        });
+        if (checkedPhone.valid) {
+          const rel = input.emergencyContactRelation?.trim() || 'Family';
+          const isFamily = /mother|father|sister|brother|spouse|partner|family|guardian/i.test(rel);
+          await createContact(credential.user.uid, {
+            name: input.emergencyContactName.trim(),
+            phone: checkedPhone.normalized,
+            relationship: rel,
+            email: '',
+            isPrimary: true,
+            priority: 1,
+            slot: 1,
+            contactType: isFamily ? 'family' : 'trusted_person',
+            notes: 'Added during registration',
+          }).catch(() => {});
+        }
       }
     }
 
