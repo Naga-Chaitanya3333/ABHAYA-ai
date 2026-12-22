@@ -178,6 +178,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!auth.currentUser) return false;
     await reload(auth.currentUser);
     const verified = Boolean(auth.currentUser.emailVerified);
+    if (verified) {
+      // Refresh the ID token so Firestore Security Rules immediately receive email_verified == true
+      await auth.currentUser.getIdToken(true);
+    }
     setIsVerified(verified);
     setUser(auth.currentUser);
     if (verified) {
@@ -206,6 +210,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
     await updateProfile(credential.user, {
       displayName: input.fullName.trim(),
+    }).catch(() => {
+      // Account was already created; displayName is also stored in Firestore profile once verified.
     });
     let verificationSent = false;
     try {

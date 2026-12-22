@@ -30,6 +30,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [registeredSuccess, setRegisteredSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   // Form fields
@@ -158,6 +159,9 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
         emergencyContactPhone: normalizedEcPhone,
         emergencyContactRelation,
       });
+      setPassword('');
+      setConfirmPassword('');
+      setRegisteredSuccess(true);
       setNotice(
         verificationSent
           ? 'Account created. We sent a verification link to your email — verify it to enable cloud sync across devices.'
@@ -208,6 +212,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                 setMode('login');
                 setError('');
                 setNotice('');
+                setRegisteredSuccess(false);
               }}
               className={`min-h-[40px] rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
                 mode === 'login' ? 'bg-[#1C2742] text-white' : 'text-slate-400 hover:text-slate-200'
@@ -221,6 +226,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                 setMode('register');
                 setError('');
                 setNotice('');
+                setRegisteredSuccess(false);
               }}
               className={`min-h-[40px] rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
                 mode === 'register'
@@ -445,19 +451,29 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full min-h-[44px] rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white text-sm font-medium transition-colors"
-          >
-            {submitting
-              ? 'Please wait...'
-              : mode === 'login'
-                ? 'Sign in'
-                : mode === 'register'
-                  ? 'Create account'
-                  : 'Send reset link'}
-          </button>
+          {registeredSuccess && mode === 'register' ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[44px] rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors"
+            >
+              Continue to ABHAYA 2.0
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full min-h-[44px] rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white text-sm font-medium transition-colors"
+            >
+              {submitting
+                ? 'Please wait...'
+                : mode === 'login'
+                  ? 'Sign in'
+                  : mode === 'register'
+                    ? 'Create account'
+                    : 'Send reset link'}
+            </button>
+          )}
         </form>
 
         {mode === 'forgot' ? (

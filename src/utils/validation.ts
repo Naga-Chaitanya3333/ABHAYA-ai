@@ -298,9 +298,16 @@ export function getFirebaseAuthErrorMessage(error: unknown): string {
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code: unknown }).code)
       : '';
+  const host =
+    typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname
+      : 'this domain';
   switch (code) {
     case 'auth/invalid-email':
+    case 'auth/missing-email':
       return 'Please enter a valid email address.';
+    case 'auth/missing-password':
+      return 'Please enter your password.';
     case 'auth/user-disabled':
       return 'This account has been disabled. Please contact support.';
     case 'auth/user-not-found':
@@ -317,8 +324,19 @@ export function getFirebaseAuthErrorMessage(error: unknown): string {
       return 'Sign-in window was closed before completing authentication.';
     case 'auth/popup-blocked':
       return 'Popup was blocked by your browser. Please allow popups for this site and retry.';
+    case 'auth/unauthorized-domain':
+      return `Sign-in is blocked because "${host}" is not listed under Firebase Console > Authentication > Settings > Authorized domains.`;
+    case 'auth/unauthorized-continue-uri':
+    case 'auth/invalid-continue-uri':
+      return `Redirect URL for "${host}" is not authorized in Firebase Console > Authentication > Settings > Authorized domains.`;
     case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not yet enabled in Firebase Console. Use Google sign-in below, or enable Email/Password under Firebase Authentication > Sign-in method.';
+    case 'auth/admin-restricted-operation':
+      return 'Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication > Sign-in method > Email/Password, or use Google sign-in below.';
+    case 'auth/quota-exceeded':
+      return 'Authentication quota has been temporarily exceeded. Please wait and try again later.';
+    case 'auth/user-token-expired':
+    case 'auth/requires-recent-login':
+      return 'Your session has expired. Please sign in again to continue.';
     case 'auth/network-request-failed':
       return 'Network error while connecting to authentication service. Check your internet connection.';
     default:
