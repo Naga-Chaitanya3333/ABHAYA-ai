@@ -6,22 +6,25 @@ ABHAYA 2.0 is configured as a **single Cloudflare Worker with Static Assets** (`
 - **Frontend framework:** React 19 + TypeScript + Vite 8 + Tailwind CSS 4
 - **Static output directory:** `./dist` (built by `npm run build:client`)
 - **Worker entry point:** `worker/index.ts` (serves `/api/guardian` and `/api/guardian/health` first via `run_worker_first = ["/api/*"]`, then falls back to `ASSETS` with `not_found_handling = "single-page-application"`)
-- **Wrangler config:** `wrangler.toml` (single authoritative config)
+- **Wrangler config:** `wrangler.toml` (single authoritative config; includes `[build] command = "npm run build:client"` so bare `npx wrangler deploy` always creates `./dist` before checking `[assets].directory`)
+- **Minimum Wrangler version:** **v4.20.0+** (required for array pattern `run_worker_first = ["/api/*"]`)
 
 ## Pre-Deployment Validation (Run Anytime)
 ```bash
 npm run verify:cf
 npm run check:rules
 ```
-This builds `./dist`, runs `tsc --noEmit`, verifies no conflicting `wrangler.jsonc`/`functions/`/`_redirects` exist, checks every referenced image asset exists in `./dist`, checks zero server secrets appear in client files, and dry-run bundles `worker/index.ts` for Cloudflare Workers (`platform: neutral`).
+This builds `./dist`, runs `tsc --noEmit`, verifies no conflicting `wrangler.jsonc`/`functions/`/`_redirects` exist, checks `[build]` and `[assets]` in `wrangler.toml`, verifies every referenced image asset exists in `./dist`, checks zero server secrets appear in client files, and dry-run bundles `worker/index.ts` for Cloudflare Workers (`platform: neutral`).
 
 ## Cloudflare Workers Git Integration Settings
 In **Cloudflare Dashboard → Workers & Pages → Create → Workers → Connect Git Repository**:
-1. Select your **ABHAYA 2.0** GitHub repository and branch (`main`).
+1. Sync/push the latest commit to your **ABHAYA 2.0** GitHub repository and confirm Cloudflare tracks the intended branch (`main`).
 2. **Build command:** `npm run build:client`
-3. **Deploy command:** `npx wrangler deploy`
+3. **Deploy command:** `npx wrangler deploy` (or `npx --yes wrangler@latest deploy` if your build image caches Wrangler < v4.20.0)
 4. **Root directory:** `/` (leave default)
 5. **Node.js version:** `20` or newer
+
+*(Note: Because `wrangler.toml` also defines `[build] command = "npm run build:client"`, even a bare `npx wrangler deploy` from a clean clone builds `./dist` before validating `[assets].directory`.)*
 
 ## Required Cloudflare Secret (for ABHAYA AI Guardian)
 In **Worker → Settings → Variables and Secrets**, add:
@@ -42,7 +45,7 @@ In **Worker → Settings → Variables and Secrets**, add:
 npm install
 npm run verify:cf
 npx wrangler login
-npx wrangler deploy
+npm run deploy
 ```
 
 ## Known Scope Notes (Honest Status)

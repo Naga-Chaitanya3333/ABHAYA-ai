@@ -50,6 +50,11 @@ if (exists('wrangler.toml')) {
   check(/^name\s*=\s*"[^"]+"/m.test(wrangler), 'wrangler.toml missing valid Worker name');
   check(/^main\s*=\s*"worker\/index\.ts"/m.test(wrangler), 'wrangler.toml must point main to "worker/index.ts"');
   check(/^compatibility_date\s*=\s*"\d{4}-\d{2}-\d{2}"/m.test(wrangler), 'wrangler.toml missing valid compatibility_date');
+  check(/\[build\]/.test(wrangler), 'wrangler.toml missing [build] block (needed so bare npx wrangler deploy builds ./dist)');
+  check(
+    /command\s*=\s*"npm run build:client"/.test(wrangler),
+    'wrangler.toml [build].command must be "npm run build:client"'
+  );
   check(/\[assets\]/.test(wrangler), 'wrangler.toml missing [assets] block');
   check(/directory\s*=\s*"\.\/dist"/.test(wrangler), 'wrangler.toml [assets].directory must be "./dist"');
   check(/binding\s*=\s*"ASSETS"/.test(wrangler), 'wrangler.toml [assets].binding must be "ASSETS"');
@@ -171,6 +176,14 @@ if (exists('firebase-applet-config.json')) {
 const pkg = JSON.parse(readText('package.json'));
 check(typeof pkg.scripts?.['build:client'] === 'string', 'package.json missing build:client script');
 check(typeof pkg.scripts?.['validate:cf'] === 'string', 'package.json missing validate:cf script');
+check(typeof pkg.scripts?.['deploy'] === 'string', 'package.json missing deploy script');
+if (exists('vite.config.ts')) {
+  const viteCfg = readText('vite.config.ts');
+  const outDirMatch = viteCfg.match(/outDir\s*:\s*['"]([^'"]+)['"]/);
+  if (outDirMatch) {
+    check(outDirMatch[1] === 'dist' || outDirMatch[1] === './dist', `vite.config.ts outDir ("${outDirMatch[1]}") does not match wrangler.toml [assets].directory ("./dist")`);
+  }
+}
 check(exists('firestore.rules'), 'Missing firestore.rules');
 
 if (warnings.length > 0) {

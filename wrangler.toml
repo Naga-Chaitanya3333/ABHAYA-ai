@@ -3,6 +3,9 @@ name = "abhaya-2"
 main = "worker/index.ts"
 compatibility_date = "2026-01-01"
 
+[build]
+command = "npm run build:client"
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"

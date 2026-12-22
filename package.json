@@ -9,6 +9,7 @@
     "build:client": "vite build",
     "validate:cf": "node scripts/validate-deploy.mjs",
     "verify:cf": "npm run build:client && npm run lint && npm run validate:cf",
+    "deploy": "npm run build:client && npx wrangler deploy",
     "check:rules": "eslint firestore.rules",
     "start": "NODE_ENV=production node server.js",
     "preview": "vite preview",
