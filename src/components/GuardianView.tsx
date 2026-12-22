@@ -156,7 +156,15 @@ export function GuardianView({
   const [showOfflineTips, setShowOfflineTips] = useState(false);
 
   const endRef = useRef<HTMLDivElement | null>(null);
+  const mountedRef = useRef(true);
   const voice = useVoiceAssistant(languageMeta.bcp47);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     saveMessages(messages);
@@ -169,6 +177,7 @@ export function GuardianView({
   // Monitor browser online/offline state and server AI configuration
   const refreshHealth = useCallback(async () => {
     const result = await checkGuardianHealth();
+    if (!mountedRef.current) return;
     setHealth({ checked: true, online: result.online, configured: result.configured });
   }, []);
 
@@ -328,6 +337,7 @@ export function GuardianView({
         };
 
         setMessages((prev) => [...prev, assistantMsg].slice(-40));
+        if (!mountedRef.current) return;
         setHealth({ checked: true, online: true, configured: true });
 
         if (autoSpeak && voice.isTtsSupported) {
@@ -335,6 +345,7 @@ export function GuardianView({
           voice.speakText(assistantMsg.id, spoken);
         }
       } catch (err: unknown) {
+        if (!mountedRef.current) return;
         if (err instanceof GuardianServiceError) {
           setErrorState({ code: err.code, message: err.message });
           if (err.code === 'offline') {
@@ -350,7 +361,9 @@ export function GuardianView({
           });
         }
       } finally {
-        setSending(false);
+        if (mountedRef.current) {
+          setSending(false);
+        }
       }
     },
     [

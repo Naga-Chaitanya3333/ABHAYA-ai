@@ -16,7 +16,9 @@ class SafetyAudioService {
       this.ctx = new AudioCtx();
     }
     if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => {
+        // iOS/autoplay restriction — will resume on next direct gesture
+      });
     }
     return this.ctx;
   }
@@ -52,6 +54,7 @@ class SafetyAudioService {
       this.sirenRunning = true;
       return true;
     } catch {
+      this.stopSiren();
       return false;
     }
   }
@@ -93,6 +96,14 @@ class SafetyAudioService {
       gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (finalBeep ? 0.35 : 0.16));
       osc.connect(gain);
       gain.connect(ctx.destination);
+      osc.addEventListener('ended', () => {
+        try {
+          osc.disconnect();
+          gain.disconnect();
+        } catch {
+          // ignore
+        }
+      });
       osc.start();
       osc.stop(ctx.currentTime + (finalBeep ? 0.36 : 0.18));
     } catch {
@@ -117,6 +128,14 @@ class SafetyAudioService {
           gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.38);
           osc.connect(gain);
           gain.connect(ctx.destination);
+          osc.addEventListener('ended', () => {
+            try {
+              osc.disconnect();
+              gain.disconnect();
+            } catch {
+              // ignore
+            }
+          });
           osc.start(now + idx * 0.14);
           osc.stop(now + idx * 0.14 + 0.4);
         });

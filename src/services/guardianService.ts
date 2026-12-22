@@ -140,6 +140,7 @@ export async function askGuardian(params: {
         code === 'unconfigured' ||
         code === 'rate_limited' ||
         code === 'auth_key' ||
+        code === 'timeout' ||
         code === 'invalid_input' ||
         code === 'invalid_response'
           ? code

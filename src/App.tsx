@@ -5,22 +5,63 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AbhayaLogo } from './components/AbhayaLogo';
-import { AuthModal } from './components/AuthModal';
-import { CheckinView } from './components/CheckinView';
-import { ContactsView } from './components/ContactsView';
 import { DashboardView } from './components/DashboardView';
-import { FakeCallOverlay } from './components/FakeCallOverlay';
-import { GuardianView } from './components/GuardianView';
-import { HistoryView } from './components/HistoryView';
-import { LanguageSelectorModal } from './components/LanguageSelectorModal';
-import { LocationView } from './components/LocationView';
-import { MedicalCardView } from './components/MedicalCardView';
-import { OnboardingModal } from './components/OnboardingModal';
-import { SafetyTipsView } from './components/SafetyTipsView';
-import { SettingsView } from './components/SettingsView';
-import { SosModule } from './components/SosModule';
+
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const CheckinView = lazy(() =>
+  import('./components/CheckinView').then((m) => ({ default: m.CheckinView }))
+);
+const ContactsView = lazy(() =>
+  import('./components/ContactsView').then((m) => ({ default: m.ContactsView }))
+);
+const FakeCallOverlay = lazy(() =>
+  import('./components/FakeCallOverlay').then((m) => ({ default: m.FakeCallOverlay }))
+);
+const GuardianView = lazy(() =>
+  import('./components/GuardianView').then((m) => ({ default: m.GuardianView }))
+);
+const HistoryView = lazy(() =>
+  import('./components/HistoryView').then((m) => ({ default: m.HistoryView }))
+);
+const LanguageSelectorModal = lazy(() =>
+  import('./components/LanguageSelectorModal').then((m) => ({
+    default: m.LanguageSelectorModal,
+  }))
+);
+const LocationView = lazy(() =>
+  import('./components/LocationView').then((m) => ({ default: m.LocationView }))
+);
+const MedicalCardView = lazy(() =>
+  import('./components/MedicalCardView').then((m) => ({ default: m.MedicalCardView }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const SafetyTipsView = lazy(() =>
+  import('./components/SafetyTipsView').then((m) => ({ default: m.SafetyTipsView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const SosModule = lazy(() =>
+  import('./components/SosModule').then((m) => ({ default: m.SosModule }))
+);
+
+function ViewLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="min-h-[260px] flex items-center justify-center rounded-2xl abhaya-surface p-8 text-sm text-slate-400"
+    >
+      Loading…
+    </div>
+  );
+}
 import { useAuth } from './context/AuthContext';
 import { useLanguage } from './context/LanguageContext';
 import { FAKE_CALL_PRESETS } from './data/indiaData';
@@ -202,6 +243,11 @@ export default function App() {
       setLanguage(profile.preferredLanguage);
     }
   }, [profile?.preferredLanguage, setLanguage]);
+
+  // Reset scroll position when switching views so users always land at the top (especially on mobile)
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [section]);
 
   const retryLoadContacts = useCallback(async () => {
     if (!user) return;
@@ -1078,34 +1124,42 @@ export default function App() {
 
       {/* Fake Call Overlay */}
       {fakeCallActive && (
-        <FakeCallOverlay
-          callerName={fakeCallActive.name}
-          callerLabel={fakeCallActive.label}
-          callerNumber={fakeCallActive.number}
-          onClose={() => setFakeCallActive(null)}
-        />
+        <Suspense fallback={null}>
+          <FakeCallOverlay
+            callerName={fakeCallActive.name}
+            callerLabel={fakeCallActive.label}
+            callerNumber={fakeCallActive.number}
+            onClose={() => setFakeCallActive(null)}
+          />
+        </Suspense>
       )}
 
       {/* Language Selector Modal (English + 22 Scheduled Indian Languages) */}
       {languageModalOpen && (
-        <LanguageSelectorModal
-          onClose={() => setLanguageModalOpen(false)}
-          onSelectLanguage={handleSelectLanguage}
-        />
+        <Suspense fallback={null}>
+          <LanguageSelectorModal
+            onClose={() => setLanguageModalOpen(false)}
+            onSelectLanguage={handleSelectLanguage}
+          />
+        </Suspense>
       )}
 
       {/* Optional Region & Language Onboarding Modal */}
       {onboardingOpen && (
-        <OnboardingModal
-          initialState={effectiveProfile.state || 'Karnataka'}
-          onComplete={(res) => void handleCompleteOnboarding(res)}
-          onClose={() => setOnboardingOpen(false)}
-        />
+        <Suspense fallback={null}>
+          <OnboardingModal
+            initialState={effectiveProfile.state || 'Karnataka'}
+            onComplete={(res) => void handleCompleteOnboarding(res)}
+            onClose={() => setOnboardingOpen(false)}
+          />
+        </Suspense>
       )}
 
       {/* Authentication Modal */}
       {authModalOpen && (
-        <AuthModal initialMode={authModalMode} onClose={() => setAuthModalOpen(false)} />
+        <Suspense fallback={null}>
+          <AuthModal initialMode={authModalMode} onClose={() => setAuthModalOpen(false)} />
+        </Suspense>
       )}
 
       {/* Top Bar — Strict 3-Zone Contract */}
@@ -1251,153 +1305,155 @@ export default function App() {
           />
         )}
 
-        {section === 'guardian' && (
-          <GuardianView
-            profile={effectiveProfile}
-            contacts={contacts}
-            location={tracker.location}
-            lastKnownLocation={tracker.lastKnownLocation}
-            locationStatus={tracker.status}
-            activeSos={activeSos}
-            activeCheckin={activeCheckin}
-            alertMessage={alertMessage}
-            onTriggerSos={handleStartSosTrigger}
-            onNavigate={setSection}
-            onOpenLanguage={() => setLanguageModalOpen(true)}
-            onRequestLocation={tracker.requestOnce}
-            onStartQuickFakeCall={() => setFakeCallActive(FAKE_CALL_PRESETS[0])}
-            onToggleSiren={handleToggleSiren}
-          />
-        )}
+        <Suspense fallback={<ViewLoadingFallback />}>
+          {section === 'guardian' && (
+            <GuardianView
+              profile={effectiveProfile}
+              contacts={contacts}
+              location={tracker.location}
+              lastKnownLocation={tracker.lastKnownLocation}
+              locationStatus={tracker.status}
+              activeSos={activeSos}
+              activeCheckin={activeCheckin}
+              alertMessage={alertMessage}
+              onTriggerSos={handleStartSosTrigger}
+              onNavigate={setSection}
+              onOpenLanguage={() => setLanguageModalOpen(true)}
+              onRequestLocation={tracker.requestOnce}
+              onStartQuickFakeCall={() => setFakeCallActive(FAKE_CALL_PRESETS[0])}
+              onToggleSiren={handleToggleSiren}
+            />
+          )}
 
-        {section === 'sos' && (
-          <SosModule
-            activeSos={activeSos}
-            countdown={countdown}
-            countdownSecondsSetting={effectiveProfile.sosCountdownSeconds}
-            sirenActive={sirenActive}
-            strobeActive={strobeActive}
-            location={tracker.location ?? tracker.lastKnownLocation}
-            isLastKnownLocation={!tracker.location && Boolean(tracker.lastKnownLocation)}
-            locationStatus={tracker.status}
-            contacts={contacts}
-            alertMessage={alertMessage}
-            addressNote={addressNote}
-            onAddressNoteChange={setAddressNote}
-            onStartSos={handleStartSosTrigger}
-            onCancelCountdown={() => setCountdown(null)}
-            onResolveSos={(status, note) => {
-              if (activeSos) void handleResolveSos(activeSos.id, status, note);
-            }}
-            onToggleSiren={handleToggleSiren}
-            onToggleStrobe={() => setStrobeActive((v) => !v)}
-            onLocateNow={() => void tracker.requestOnce()}
-            onScheduleFakeCall={handleScheduleFakeCall}
-            fakeCallDelayLeft={fakeCallDelayLeft}
-            onCancelFakeCall={() => {
-              setFakeCallDelayLeft(null);
-              pendingFakeCallRef.current = null;
-            }}
-            onManageContacts={() => setSection('contacts')}
-          />
-        )}
+          {section === 'sos' && (
+            <SosModule
+              activeSos={activeSos}
+              countdown={countdown}
+              countdownSecondsSetting={effectiveProfile.sosCountdownSeconds}
+              sirenActive={sirenActive}
+              strobeActive={strobeActive}
+              location={tracker.location ?? tracker.lastKnownLocation}
+              isLastKnownLocation={!tracker.location && Boolean(tracker.lastKnownLocation)}
+              locationStatus={tracker.status}
+              contacts={contacts}
+              alertMessage={alertMessage}
+              addressNote={addressNote}
+              onAddressNoteChange={setAddressNote}
+              onStartSos={handleStartSosTrigger}
+              onCancelCountdown={() => setCountdown(null)}
+              onResolveSos={(status, note) => {
+                if (activeSos) void handleResolveSos(activeSos.id, status, note);
+              }}
+              onToggleSiren={handleToggleSiren}
+              onToggleStrobe={() => setStrobeActive((v) => !v)}
+              onLocateNow={() => void tracker.requestOnce()}
+              onScheduleFakeCall={handleScheduleFakeCall}
+              fakeCallDelayLeft={fakeCallDelayLeft}
+              onCancelFakeCall={() => {
+                setFakeCallDelayLeft(null);
+                pendingFakeCallRef.current = null;
+              }}
+              onManageContacts={() => setSection('contacts')}
+            />
+          )}
 
-        {section === 'contacts' && (
-          <ContactsView
-            contacts={contacts}
-            isSignedIn={Boolean(user)}
-            isVerified={isVerified}
-            isLoading={contactsLoading}
-            loadError={contactsError}
-            onRetryLoad={() => void retryLoadContacts()}
-            onSaveContact={handleSaveContact}
-            onDeleteContact={handleDeleteContact}
-            onAssignToSlot={handleAssignToSlot}
-            onOpenAuth={() => {
-              setAuthModalMode('login');
-              setAuthModalOpen(true);
-            }}
-            defaultShareText={alertMessage}
-          />
-        )}
+          {section === 'contacts' && (
+            <ContactsView
+              contacts={contacts}
+              isSignedIn={Boolean(user)}
+              isVerified={isVerified}
+              isLoading={contactsLoading}
+              loadError={contactsError}
+              onRetryLoad={() => void retryLoadContacts()}
+              onSaveContact={handleSaveContact}
+              onDeleteContact={handleDeleteContact}
+              onAssignToSlot={handleAssignToSlot}
+              onOpenAuth={() => {
+                setAuthModalMode('login');
+                setAuthModalOpen(true);
+              }}
+              defaultShareText={alertMessage}
+            />
+          )}
 
-        {section === 'checkin' && (
-          <CheckinView
-            activeCheckin={activeCheckin}
-            secondsLeft={checkinSecondsLeft}
-            defaultDurationMinutes={effectiveProfile.defaultCheckinMinutes}
-            contacts={contacts}
-            checkedItems={checkedItems}
-            onToggleChecklist={(id) =>
-              setCheckedItems((prev) =>
-                prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-              )
-            }
-            onStartCheckin={handleStartCheckin}
-            onExtendCheckin={handleExtendCheckin}
-            onFinalizeCheckin={handleFinalizeCheckin}
-            onEscalateToSos={() => void activateSos('checkin_overdue')}
-          />
-        )}
+          {section === 'checkin' && (
+            <CheckinView
+              activeCheckin={activeCheckin}
+              secondsLeft={checkinSecondsLeft}
+              defaultDurationMinutes={effectiveProfile.defaultCheckinMinutes}
+              contacts={contacts}
+              checkedItems={checkedItems}
+              onToggleChecklist={(id) =>
+                setCheckedItems((prev) =>
+                  prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                )
+              }
+              onStartCheckin={handleStartCheckin}
+              onExtendCheckin={handleExtendCheckin}
+              onFinalizeCheckin={handleFinalizeCheckin}
+              onEscalateToSos={() => void activateSos('checkin_overdue')}
+            />
+          )}
 
-        {section === 'location' && (
-          <LocationView
-            location={tracker.location}
-            lastKnownLocation={tracker.lastKnownLocation}
-            status={tracker.status}
-            errorMessage={tracker.errorMessage}
-            isWatching={tracker.isWatching}
-            contacts={contacts}
-            activeShare={activeShare}
-            locationShares={locationShares}
-            onRequestOnce={tracker.requestOnce}
-            onStartWatching={tracker.startWatching}
-            onStopWatching={tracker.stopWatching}
-            onStartShare={handleStartShare}
-            onEndShare={handleEndShare}
-            onDeleteShare={handleDeleteShare}
-            onClearShareHistory={handleClearShareHistory}
-          />
-        )}
+          {section === 'location' && (
+            <LocationView
+              location={tracker.location}
+              lastKnownLocation={tracker.lastKnownLocation}
+              status={tracker.status}
+              errorMessage={tracker.errorMessage}
+              isWatching={tracker.isWatching}
+              contacts={contacts}
+              activeShare={activeShare}
+              locationShares={locationShares}
+              onRequestOnce={tracker.requestOnce}
+              onStartWatching={tracker.startWatching}
+              onStopWatching={tracker.stopWatching}
+              onStartShare={handleStartShare}
+              onEndShare={handleEndShare}
+              onDeleteShare={handleDeleteShare}
+              onClearShareHistory={handleClearShareHistory}
+            />
+          )}
 
-        {section === 'medical' && (
-          <MedicalCardView
-            card={medicalCard}
-            fullName={effectiveProfile.fullName}
-            onSave={handleSaveMedical}
-          />
-        )}
+          {section === 'medical' && (
+            <MedicalCardView
+              card={medicalCard}
+              fullName={effectiveProfile.fullName}
+              onSave={handleSaveMedical}
+            />
+          )}
 
-        {section === 'history' && (
-          <HistoryView
-            sosAlerts={sosAlerts}
-            checkins={checkins}
-            locationShares={locationShares}
-            activity={activity}
-            onResolveAlert={handleResolveSos}
-          />
-        )}
+          {section === 'history' && (
+            <HistoryView
+              sosAlerts={sosAlerts}
+              checkins={checkins}
+              locationShares={locationShares}
+              activity={activity}
+              onResolveAlert={handleResolveSos}
+            />
+          )}
 
-        {section === 'safety' && <SafetyTipsView />}
+          {section === 'safety' && <SafetyTipsView />}
 
-        {section === 'settings' && (
-          <SettingsView
-            profile={effectiveProfile}
-            isSignedIn={Boolean(user)}
-            isVerified={isVerified}
-            onSaveProfile={handleSaveProfile}
-            onSavePrivacy={handleSavePrivacy}
-            onResendVerification={resendVerificationEmail}
-            onRefreshVerification={refreshVerification}
-            onLogout={logout}
-            onOpenAuth={() => {
-              setAuthModalMode('login');
-              setAuthModalOpen(true);
-            }}
-            onOpenLanguageModal={() => setLanguageModalOpen(true)}
-            onNavigate={setSection}
-          />
-        )}
+          {section === 'settings' && (
+            <SettingsView
+              profile={effectiveProfile}
+              isSignedIn={Boolean(user)}
+              isVerified={isVerified}
+              onSaveProfile={handleSaveProfile}
+              onSavePrivacy={handleSavePrivacy}
+              onResendVerification={resendVerificationEmail}
+              onRefreshVerification={refreshVerification}
+              onLogout={logout}
+              onOpenAuth={() => {
+                setAuthModalMode('login');
+                setAuthModalOpen(true);
+              }}
+              onOpenLanguageModal={() => setLanguageModalOpen(true)}
+              onNavigate={setSection}
+            />
+          )}
+        </Suspense>
       </main>
 
       <footer className="hidden md:block border-t border-white/8 py-6">

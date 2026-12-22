@@ -12,6 +12,7 @@ import { isEmergencyServiceContact } from '../utils/contactSlots';
 import {
   FIELD_LIMITS,
   formatDuration,
+  formatFirestoreErrorForUser,
   toSmsHref,
 } from '../utils/validation';
 
@@ -79,7 +80,7 @@ export function CheckinView({
       setDestination('');
       setNotes('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start check-in timer.');
+      setError(formatFirestoreErrorForUser(err, 'Could not start check-in timer.'));
     } finally {
       setSubmitting(false);
     }

@@ -9,9 +9,34 @@ function loadLastKnown(): GeoLocationData | null {
   try {
     const raw = localStorage.getItem(LAST_KNOWN_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as GeoLocationData;
-    if (typeof parsed.latitude === 'number' && typeof parsed.longitude === 'number') {
-      return parsed;
+    const parsed = JSON.parse(raw) as Partial<GeoLocationData>;
+    if (
+      typeof parsed.latitude === 'number' &&
+      typeof parsed.longitude === 'number' &&
+      Number.isFinite(parsed.latitude) &&
+      Number.isFinite(parsed.longitude) &&
+      parsed.latitude >= -90 &&
+      parsed.latitude <= 90 &&
+      parsed.longitude >= -180 &&
+      parsed.longitude <= 180
+    ) {
+      return {
+        latitude: parsed.latitude,
+        longitude: parsed.longitude,
+        accuracy:
+          typeof parsed.accuracy === 'number' && Number.isFinite(parsed.accuracy)
+            ? Math.max(0, Math.round(parsed.accuracy))
+            : 0,
+        speed: typeof parsed.speed === 'number' && Number.isFinite(parsed.speed) ? parsed.speed : null,
+        heading:
+          typeof parsed.heading === 'number' && Number.isFinite(parsed.heading)
+            ? parsed.heading
+            : null,
+        timestamp:
+          typeof parsed.timestamp === 'number' && Number.isFinite(parsed.timestamp)
+            ? parsed.timestamp
+            : Date.now(),
+      };
     }
     return null;
   } catch {
@@ -28,107 +53,155 @@ export function useLocationTracker() {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [isWatching, setIsWatching] = useState(false);
   const watchIdRef = useRef<number | null>(null);
+  const mountedRef = useRef(true);
 
-  const handleSuccess = useCallback((position: GeolocationPosition) => {
+  const clearWatchInternal = useCallback(() => {
+    if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      try {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+      } catch {
+        // ignore geolocation cleanup errors
+      }
+      watchIdRef.current = null;
+    }
+  }, []);
+
+  const handleSuccess = useCallback((position: GeolocationPosition): GeoLocationData => {
     const next: GeoLocationData = {
       latitude: position.coords.latitude,
       longitude: position.coords.longitude,
-      accuracy: Math.round(position.coords.accuracy),
+      accuracy: Math.max(0, Math.round(position.coords.accuracy)),
       speed: position.coords.speed,
       heading: position.coords.heading,
       timestamp: position.timestamp || Date.now(),
     };
-    setLocation(next);
-    setLastKnownLocation(next);
     try {
       localStorage.setItem(LAST_KNOWN_KEY, JSON.stringify(next));
     } catch {
       // ignore storage errors
     }
-    setStatus('active');
-    setErrorMessage('');
+    if (mountedRef.current) {
+      setLocation(next);
+      setLastKnownLocation(next);
+      setStatus('active');
+      setErrorMessage('');
+    }
+    return next;
   }, []);
 
-  const handleError = useCallback((err: GeolocationPositionError) => {
-    if (err.code === err.PERMISSION_DENIED) {
-      setStatus('denied');
-      setErrorMessage(
-        'Location access was denied. Enable location permissions in your browser settings to share live GPS coordinates.'
-      );
-    } else if (err.code === err.POSITION_UNAVAILABLE) {
-      setStatus('unavailable');
-      setErrorMessage('GPS signal is currently unavailable. Try moving near a window or open area.');
-    } else {
-      setStatus('error');
-      setErrorMessage('Location request timed out. Please retry in a moment.');
-    }
-    setIsWatching(false);
-  }, []);
+  const handleError = useCallback(
+    (err: GeolocationPositionError, stopActiveWatch = true) => {
+      if (stopActiveWatch) {
+        clearWatchInternal();
+      }
+      if (!mountedRef.current) return;
+      if (err.code === err.PERMISSION_DENIED) {
+        setStatus('denied');
+        setErrorMessage(
+          'Location access was denied. Enable location permissions in your browser settings to share live GPS coordinates.'
+        );
+      } else if (err.code === err.POSITION_UNAVAILABLE) {
+        setStatus('unavailable');
+        setErrorMessage('GPS signal is currently unavailable. Try moving near a window or open area.');
+      } else {
+        setStatus('error');
+        setErrorMessage('Location request timed out. Please retry in a moment.');
+      }
+      if (stopActiveWatch) {
+        setIsWatching(false);
+      }
+    },
+    [clearWatchInternal]
+  );
 
   const requestOnce = useCallback((): Promise<GeoLocationData | null> => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setStatus('unavailable');
-      setErrorMessage('Geolocation is not supported on this device or browser.');
+      if (mountedRef.current) {
+        setStatus('unavailable');
+        setErrorMessage('Geolocation is not supported on this device or browser.');
+      }
       return Promise.resolve(null);
     }
-    setStatus('locating');
-    setErrorMessage('');
+    if (mountedRef.current) {
+      setStatus('locating');
+      setErrorMessage('');
+    }
     return new Promise((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const data: GeoLocationData = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracy: Math.round(pos.coords.accuracy),
-            speed: pos.coords.speed,
-            heading: pos.coords.heading,
-            timestamp: pos.timestamp || Date.now(),
-          };
-          handleSuccess(pos);
-          resolve(data);
-        },
-        (err) => {
-          handleError(err);
-          resolve(null);
-        },
-        { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
-      );
+      try {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            resolve(handleSuccess(pos));
+          },
+          (err) => {
+            handleError(err, false);
+            resolve(null);
+          },
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 }
+        );
+      } catch {
+        if (mountedRef.current) {
+          setStatus('error');
+          setErrorMessage('Could not access GPS on this device or browser.');
+        }
+        resolve(null);
+      }
     });
   }, [handleError, handleSuccess]);
 
   const stopWatching = useCallback(() => {
-    if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
+    clearWatchInternal();
+    if (mountedRef.current) {
+      setIsWatching(false);
     }
-    setIsWatching(false);
-  }, []);
+  }, [clearWatchInternal]);
 
   const startWatching = useCallback(() => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setStatus('unavailable');
-      setErrorMessage('Geolocation is not supported on this device or browser.');
+      if (mountedRef.current) {
+        setStatus('unavailable');
+        setErrorMessage('Geolocation is not supported on this device or browser.');
+      }
       return;
     }
-    stopWatching();
-    setStatus('locating');
-    setErrorMessage('');
-    const id = navigator.geolocation.watchPosition(handleSuccess, handleError, {
-      enableHighAccuracy: true,
-      timeout: 15000,
-      maximumAge: 3000,
-    });
-    watchIdRef.current = id;
-    setIsWatching(true);
-  }, [handleError, handleSuccess, stopWatching]);
+    clearWatchInternal();
+    if (mountedRef.current) {
+      setStatus('locating');
+      setErrorMessage('');
+    }
+    try {
+      const id = navigator.geolocation.watchPosition(
+        (pos) => {
+          handleSuccess(pos);
+        },
+        (err) => {
+          handleError(err, true);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 3000,
+        }
+      );
+      watchIdRef.current = id;
+      if (mountedRef.current) {
+        setIsWatching(true);
+      }
+    } catch {
+      if (mountedRef.current) {
+        setStatus('error');
+        setErrorMessage('Could not start live GPS tracking on this device or browser.');
+        setIsWatching(false);
+      }
+    }
+  }, [clearWatchInternal, handleError, handleSuccess]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-      }
+      mountedRef.current = false;
+      clearWatchInternal();
     };
-  }, []);
+  }, [clearWatchInternal]);
 
   return {
     location,

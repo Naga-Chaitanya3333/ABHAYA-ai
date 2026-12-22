@@ -8,7 +8,7 @@ import {
   isValidIndianMobile,
 } from '../data/indiaLocations';
 import type { NavSection, UserProfile } from '../types/safety';
-import { FIELD_LIMITS } from '../utils/validation';
+import { FIELD_LIMITS, formatFirestoreErrorForUser } from '../utils/validation';
 
 interface SettingsViewProps {
   profile: UserProfile | null;
@@ -121,7 +121,7 @@ export function SettingsView({
       });
       setNotice('Profile details saved.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save profile.');
+      setError(formatFirestoreErrorForUser(err, 'Unable to save profile.'));
     } finally {
       setSavingProfile(false);
     }
@@ -142,7 +142,7 @@ export function SettingsView({
       });
       setNotice('Safety and privacy preferences updated.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to update preferences.');
+      setError(formatFirestoreErrorForUser(err, 'Unable to update preferences.'));
     } finally {
       setSavingPrivacy(false);
     }
@@ -154,6 +154,7 @@ export function SettingsView({
         <nav aria-label="Additional safety tools" className="md:hidden grid grid-cols-2 gap-2.5">
           {(
             [
+              ['checkin', t('navCheckin')],
               ['location', t('navLocation')],
               ['medical', t('navMedical')],
               ['history', t('navHistory')],

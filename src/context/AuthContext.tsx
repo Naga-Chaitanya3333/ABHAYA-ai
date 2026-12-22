@@ -18,7 +18,7 @@ import {
   fetchUserProfile,
   logActivity,
 } from '../services/databaseService';
-import { auth, testFirestoreConnection } from '../services/firebase';
+import { auth } from '../services/firebase';
 import type { UserProfile } from '../types/safety';
 import { validateIndianPhone } from '../utils/validation';
 
@@ -39,7 +39,6 @@ interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
   authReady: boolean;
-  dbReachable: boolean;
   isVerified: boolean;
   setProfile: (profile: UserProfile | null) => void;
   refreshProfile: () => Promise<void>;
@@ -58,12 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [dbReachable, setDbReachable] = useState(true);
   const [isVerified, setIsVerified] = useState(false);
-
-  useEffect(() => {
-    void testFirestoreConnection().then((ok) => setDbReachable(ok));
-  }, []);
 
   const ensureProfile = useCallback(async (firebaseUser: User): Promise<UserProfile | null> => {
     if (!firebaseUser.email) return null;
@@ -288,7 +282,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    const currentUid = auth.currentUser?.uid;
     await signOut(auth);
+    if (currentUid) {
+      try {
+        sessionStorage.removeItem(`abhaya_pending_profile_${currentUid}`);
+      } catch {
+        // ignore storage errors
+      }
+    }
     setProfile(null);
   }, []);
 
@@ -297,7 +299,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       profile,
       authReady,
-      dbReachable,
       isVerified,
       setProfile,
       refreshProfile,
@@ -313,7 +314,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       profile,
       authReady,
-      dbReachable,
       isVerified,
       refreshProfile,
       refreshVerification,

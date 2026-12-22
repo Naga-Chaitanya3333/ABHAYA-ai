@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { Crosshair } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { GeoLocationData } from '../types/safety';

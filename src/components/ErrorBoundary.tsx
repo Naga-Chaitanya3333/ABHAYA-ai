@@ -25,7 +25,9 @@ export class ErrorBoundary extends Component<Props, State> {
           : parsed.error;
       }
     } catch {
-      if (error.message) message = error.message;
+      if (error.message && !error.message.trim().startsWith('{')) {
+        message = error.message;
+      }
     }
     return { hasError: true, message };
   }

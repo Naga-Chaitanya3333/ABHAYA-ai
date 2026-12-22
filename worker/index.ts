@@ -372,6 +372,8 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
     `Current user message: ${message}`,
   ].join('\n\n');
 
+  const upstreamController = new AbortController();
+  const upstreamTimer = setTimeout(() => upstreamController.abort(), 20_000);
   try {
     const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
       method: 'POST',
@@ -379,6 +381,7 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
+      signal: upstreamController.signal,
       body: JSON.stringify({
         model: MODEL_NAME,
         input: promptInput,
@@ -518,7 +521,17 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
       },
       200
     );
-  } catch {
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return jsonResponse(
+        {
+          code: 'timeout',
+          error:
+            'AI Guardian timed out while contacting the service. For urgent safety needs, tap Trigger SOS or call 112 right now.',
+        },
+        504
+      );
+    }
     return jsonResponse(
       {
         code: 'server_error',
@@ -527,6 +540,8 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
       },
       503
     );
+  } finally {
+    clearTimeout(upstreamTimer);
   }
 }
 

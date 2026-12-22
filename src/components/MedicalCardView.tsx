@@ -2,7 +2,7 @@ import { CheckCircle2, Save } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { BLOOD_TYPES } from '../data/indiaData';
 import type { BloodType, MedicalCard } from '../types/safety';
-import { FIELD_LIMITS } from '../utils/validation';
+import { FIELD_LIMITS, formatFirestoreErrorForUser } from '../utils/validation';
 
 interface MedicalCardViewProps {
   card: MedicalCard | null;
@@ -47,7 +47,7 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
       setSavedNotice(true);
       window.setTimeout(() => setSavedNotice(false), 3000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save medical card.');
+      setError(formatFirestoreErrorForUser(err, 'Could not save medical card.'));
     } finally {
       setSaving(false);
     }
