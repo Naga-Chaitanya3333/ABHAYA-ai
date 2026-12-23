@@ -645,7 +645,9 @@ export function GuardianView({
                       {errorState?.message ||
                         (health.status === 'offline'
                           ? t('guardianOfflineDeviceMsg')
-                          : t('guardianUnconfiguredMsg'))}
+                          : health.status === 'unconfigured'
+                            ? t('guardianUnconfiguredMsg')
+                            : t('guardianServiceErrorMsg'))}
                     </p>
                     <p className="text-xs text-slate-400">{t('guardianOfflineDesc')}</p>
                   </div>

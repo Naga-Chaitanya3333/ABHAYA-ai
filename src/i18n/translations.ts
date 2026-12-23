@@ -528,6 +528,8 @@ export const ENGLISH_STRINGS = {
   guardianOfflineDeviceMsg: 'Your device appears offline. AI Guardian requires an internet connection.',
   guardianUnconfiguredMsg:
     'The server AI service is not configured yet (server AI key is missing in this deployment).',
+  guardianServiceErrorMsg:
+    'Could not verify the server AI service right now (network timeout or server error). Tap Retry connection to check again.',
   guardianRetryCheck: 'Retry connection',
   guardianRetryMessage: 'Retry last message',
   guardianEmergency112Btn: 'Emergency 112 · Police / Ambulance',
@@ -1079,6 +1081,8 @@ export const TRANSLATIONS: Record<LanguageCode, PartialTranslations> = {
     guardianOfflineDeviceMsg: 'आपका डिवाइस ऑफ़लाइन है। AI गार्जियन के लिए इंटरनेट आवश्यक है।',
     guardianUnconfiguredMsg:
       'सर्वर AI सेवा अभी कॉन्फ़िगर नहीं है (इस डिप्लॉयमेंट में सर्वर AI कुंजी सेट नहीं है)।',
+    guardianServiceErrorMsg:
+      'अभी सर्वर AI सेवा की जांच नहीं हो सकी (नेटवर्क टाइमआउट या सर्वर त्रुटि)। फिर से जांचने के लिए कनेक्शन रीट्राई करें दबाएँ।',
     guardianRetryCheck: 'कनेक्शन फिर से जांचें',
     guardianRetryMessage: 'पिछला संदेश दोबारा भेजें',
     guardianEmergency112Btn: 'आपातकाल 112 · पुलिस / एम्बुलेंस',
@@ -1624,6 +1628,8 @@ export const TRANSLATIONS: Record<LanguageCode, PartialTranslations> = {
     guardianOfflineDeviceMsg: 'మీ పరికరం ఆఫ్‌లైన్‌లో ఉన్నట్లు ఉంది. AI గార్డియన్‌కు ఇంటర్నెట్ అవసరం.',
     guardianUnconfiguredMsg:
       'సర్వర్ AI సేవ ఇంకా కాన్ఫిగర్ చేయబడలేదు (ఈ డిప్లాయ్‌మెంట్‌లో సర్వర్ AI కీ సెట్ చేయబడలేదు).',
+    guardianServiceErrorMsg:
+      'ప్రస్తుతం సర్వర్ AI సేవను తనిఖీ చేయలేకపోయాము (నెట్‌వర్క్ టైమౌట్ లేదా సర్వర్ లోపం). మళ్లీ ప్రయత్నించడానికి కనెక్షన్ మళ్లీ తనిఖీ చేయండి నొక్కండి.',
     guardianRetryCheck: 'కనెక్షన్ మళ్లీ తనిఖీ చేయండి',
     guardianRetryMessage: 'చివరి సందేశాన్ని మళ్లీ పంపండి',
     guardianEmergency112Btn: 'అత్యవసరం 112 · పోలీసు / అంబులెన్స్',
