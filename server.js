@@ -132,11 +132,7 @@ var RATE_LIMIT_WINDOW_MS = 6e4;
 var RATE_LIMIT_MAX_REQUESTS = 20;
 var rateBuckets = /* @__PURE__ */ new Map();
 function getClientKey(req) {
-  const forwarded = req.headers["x-forwarded-for"];
-  if (typeof forwarded === "string" && forwarded.length > 0) {
-    return forwarded.split(",")[0].trim();
-  }
-  return req.socket.remoteAddress || "unknown";
+  return req.ip || req.socket.remoteAddress || "unknown";
 }
 function checkRateLimit(clientKey) {
   const now = Date.now();
@@ -250,6 +246,48 @@ function sanitizeContextSummary(raw) {
   }
   return parts.length > 0 ? parts.join(" | ") : "No additional context shared.";
 }
+function extractInteractionOutputText(data) {
+  if (!data || typeof data !== "object") return "";
+  const obj = data;
+  if (typeof obj.output_text === "string" && obj.output_text.trim()) {
+    return obj.output_text.trim();
+  }
+  const chunks = [];
+  if (Array.isArray(obj.steps)) {
+    for (const step of obj.steps) {
+      if (!step || typeof step !== "object") continue;
+      const s = step;
+      if (s.type && s.type !== "model_output") continue;
+      if (typeof s.text === "string") {
+        chunks.push(s.text);
+      } else if (Array.isArray(s.content)) {
+        for (const part of s.content) {
+          if (part && typeof part === "object" && part.type !== "thought" && typeof part.text === "string") {
+            chunks.push(part.text);
+          }
+        }
+      }
+    }
+    if (chunks.length > 0) return chunks.join("").trim();
+  }
+  if (Array.isArray(obj.outputs)) {
+    for (const item of obj.outputs) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item;
+      if (typeof rec.text === "string") {
+        chunks.push(rec.text);
+      } else if (Array.isArray(rec.content)) {
+        for (const part of rec.content) {
+          if (part && typeof part === "object" && typeof part.text === "string") {
+            chunks.push(part.text);
+          }
+        }
+      }
+    }
+    return chunks.join("").trim();
+  }
+  return "";
+}
 async function createServer() {
   const app = express();
   app.set("trust proxy", 1);
@@ -288,8 +326,22 @@ async function createServer() {
   app.get("/api/guardian/health", (_req, res) => {
     const configured = Boolean(process.env.GEMINI_API_KEY?.trim());
     res.status(200).json({
+      ok: true,
       configured,
-      service: "ABHAYA AI Guardian"
+      service: "ABHAYA AI Guardian",
+      model: MODEL_NAME,
+      runtime: "express"
+    });
+  });
+  app.all("/api/guardian", (req, res, next) => {
+    if (req.method === "POST") {
+      next();
+      return;
+    }
+    res.setHeader("Allow", "POST");
+    res.status(405).json({
+      code: "method_not_allowed",
+      error: "Method not allowed. Use POST."
     });
   });
   app.post("/api/guardian", async (req, res) => {
@@ -332,8 +384,9 @@ async function createServer() {
 ${historyText}`,
       `Current user message: ${message}`
     ].join("\n\n");
+    let timeoutId;
     try {
-      const interaction = await ai.interactions.create({
+      const interactionPromise = ai.interactions.create({
         model: MODEL_NAME,
         input: promptInput,
         system_instruction: buildSystemInstruction(langMeta.name, langMeta.nativeName),
@@ -347,7 +400,15 @@ ${historyText}`,
         },
         store: false
       });
-      const rawText = interaction.output_text?.trim();
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          const timeoutErr = new Error("AI Guardian upstream timeout");
+          timeoutErr.name = "TimeoutError";
+          reject(timeoutErr);
+        }, 2e4);
+      });
+      const interaction = await Promise.race([interactionPromise, timeoutPromise]);
+      const rawText = extractInteractionOutputText(interaction);
       if (!rawText) {
         res.status(502).json({
           code: "invalid_response",
@@ -407,8 +468,16 @@ ${historyText}`,
       });
     } catch (error) {
       const status = typeof error === "object" && error !== null && "status" in error ? Number(error.status) : 500;
+      const errName = error instanceof Error ? error.name : "";
       const errMsg = error instanceof Error ? error.message : "Upstream AI service error";
-      console.error("[ABHAYA AI Guardian] Request failed:", status, errMsg.slice(0, 200));
+      console.error("[ABHAYA AI Guardian] Request failed:", status, errName, errMsg.slice(0, 200));
+      if (errName === "TimeoutError" || errName === "AbortError" || status === 504) {
+        res.status(504).json({
+          code: "timeout",
+          error: "AI Guardian timed out while contacting the service. For urgent safety needs, tap Trigger SOS or call 112 right now."
+        });
+        return;
+      }
       if (status === 429) {
         res.status(429).json({
           code: "rate_limited",
@@ -416,10 +485,17 @@ ${historyText}`,
         });
         return;
       }
-      if (status === 401 || status === 403 || /API_KEY_INVALID|PERMISSION_DENIED/i.test(errMsg)) {
+      if (status === 404 || /NOT_FOUND|model.*not found/i.test(errMsg)) {
+        res.status(503).json({
+          code: "model_not_found",
+          error: "The configured AI model is unavailable right now. Emergency SOS and 112 remain fully available."
+        });
+        return;
+      }
+      if (status === 401 || status === 403 || /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(errMsg)) {
         res.status(503).json({
           code: "auth_key",
-          error: "AI Guardian credentials need review in Settings > Secrets. Emergency SOS and 112 remain fully available."
+          error: "AI Guardian credentials need review in server environment configuration. Emergency SOS and 112 remain fully available."
         });
         return;
       }
@@ -427,7 +503,15 @@ ${historyText}`,
         code: "server_error",
         error: "AI Guardian is temporarily unavailable. Emergency SOS, saved contacts, and Indian helplines (112, 181, 1091) remain available."
       });
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
+  });
+  app.use("/api", (_req, res) => {
+    res.status(404).json({
+      code: "not_found",
+      error: "API endpoint not found."
+    });
   });
   const isProd = process.env.NODE_ENV === "production";
   if (!isProd) {
@@ -440,10 +524,28 @@ ${historyText}`,
     });
     app.use(vite.middlewares);
   } else {
+    app.use((req, res, next) => {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+      res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+      res.setHeader("Permissions-Policy", "geolocation=(self), microphone=(self), camera=()");
+      if (req.path === "/sw.js") {
+        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      } else if (req.path === "/index.html" || req.path === "/offline.html" || req.path === "/") {
+        res.setHeader("Cache-Control", "no-cache");
+      } else if (req.path.startsWith("/assets/")) {
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      }
+      next();
+    });
     const distPath = path.resolve(__dirname, "dist");
     if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
+      app.use(express.static(distPath, { index: "index.html" }));
+      app.get("/assets/*", (_req, res) => {
+        res.status(404).type("text/plain").send("Asset not found");
+      });
       app.get("*", (_req, res) => {
+        res.setHeader("Cache-Control", "no-cache");
         res.sendFile(path.join(distPath, "index.html"));
       });
     }
