@@ -852,7 +852,7 @@ export function ContactsView({
                   setSlot3Mode('emergency_112');
                   setError('');
                 }}
-                className={`rounded-xl p-4 text-left border transition-colors ${
+                className={`rounded-xl p-4 text-start border transition-colors ${
                   slot3Mode === 'emergency_112'
                     ? 'bg-red-950/40 border-red-500/60 text-white'
                     : 'bg-[#0B1120] border-white/12 text-slate-300 hover:border-white/25'
@@ -881,7 +881,7 @@ export function ContactsView({
                   }
                   if (notes === INDIA_EMERGENCY_HELPLINE.notes) setNotes('');
                 }}
-                className={`rounded-xl p-4 text-left border transition-colors ${
+                className={`rounded-xl p-4 text-start border transition-colors ${
                   slot3Mode === 'trusted_person'
                     ? 'bg-violet-950/40 border-violet-400/60 text-white'
                     : 'bg-[#0B1120] border-white/12 text-slate-300 hover:border-white/25'

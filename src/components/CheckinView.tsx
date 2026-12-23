@@ -357,7 +357,7 @@ export function CheckinView({
                       key={item.id}
                       type="button"
                       onClick={() => onToggleChecklist(item.id)}
-                      className="w-full flex items-start gap-2.5 text-left text-xs text-slate-300 hover:text-white py-1"
+                      className="w-full flex items-start gap-2.5 text-start text-xs text-slate-300 hover:text-white py-1"
                     >
                       {checked ? (
                         <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />

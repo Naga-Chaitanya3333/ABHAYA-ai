@@ -39,7 +39,7 @@ export function OnboardingModal({
           type="button"
           onClick={onClose}
           aria-label={t('close')}
-          className="absolute top-4 right-4 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white"
+          className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white"
         >
           <X className="w-5 h-5" />
         </button>

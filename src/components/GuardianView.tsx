@@ -703,7 +703,7 @@ export function GuardianView({
                   {SAFETY_TIPS.slice(0, 3).map((tip) => (
                     <div key={tip.id} className="space-y-1">
                       <p className="text-xs font-semibold text-white">{tip.title}</p>
-                      <ul className="space-y-1 text-xs text-slate-300 list-disc pl-4">
+                      <ul className="space-y-1 text-xs text-slate-300 list-disc ps-4">
                         {tip.steps.slice(0, 2).map((step, idx) => (
                           <li key={idx}>{step}</li>
                         ))}
@@ -734,7 +734,7 @@ export function GuardianView({
                       type="button"
                       onClick={() => void handleSend(item.text)}
                       disabled={sending}
-                      className="rounded-xl bg-[#0B1120]/70 hover:bg-[#1C2742] border border-white/10 hover:border-violet-400/40 p-3.5 text-left transition-colors disabled:opacity-50 cursor-pointer"
+                      className="rounded-xl bg-[#0B1120]/70 hover:bg-[#1C2742] border border-white/10 hover:border-violet-400/40 p-3.5 text-start transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       <p className="text-xs font-semibold text-white">{item.label}</p>
                       <p className="text-[11px] text-slate-400 mt-1 line-clamp-2">{item.text}</p>
@@ -749,7 +749,7 @@ export function GuardianView({
                     <div key={msg.id} className="flex justify-end">
                       <div className="max-w-[85%] rounded-2xl bg-violet-600/25 border border-violet-400/35 px-4 py-3 text-sm text-white leading-relaxed">
                         <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-                        <p className="text-[10px] text-violet-200/80 mt-1.5 text-right tabular-nums">
+                        <p className="text-[10px] text-violet-200/80 mt-1.5 text-end tabular-nums">
                           {formatRelativeTime(msg.createdAtMs)}
                         </p>
                       </div>
@@ -816,7 +816,7 @@ export function GuardianView({
                         <p className="text-xs font-semibold text-slate-200">
                           {t('guardianImmediateSteps')}
                         </p>
-                        <ol className="space-y-1.5 text-xs text-slate-200 list-decimal pl-4 leading-relaxed">
+                        <ol className="space-y-1.5 text-xs text-slate-200 list-decimal ps-4 leading-relaxed">
                           {structured.immediateSteps.map((step, i) => (
                             <li key={i}>{step}</li>
                           ))}
@@ -1175,7 +1175,7 @@ export function GuardianView({
             <button
               type="button"
               onClick={() => onNavigate('checkin')}
-              className="w-full abhaya-surface hover:border-violet-400/40 rounded-2xl p-4 text-left flex items-center gap-3 transition-colors cursor-pointer"
+              className="w-full abhaya-surface hover:border-violet-400/40 rounded-2xl p-4 text-start flex items-center gap-3 transition-colors cursor-pointer"
             >
               <Clock className="w-4 h-4 text-violet-300 shrink-0" />
               <div className="min-w-0">

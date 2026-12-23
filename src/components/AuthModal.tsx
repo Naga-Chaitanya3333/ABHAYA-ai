@@ -193,7 +193,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
             type="button"
             onClick={onClose}
             aria-label={t('close')}
-            className="absolute top-3 right-3 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#040B1A]/65 backdrop-blur-sm text-slate-200 hover:text-white hover:bg-[#040B1A]/90 border border-white/10 transition-colors"
+            className="absolute top-3 end-3 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#040B1A]/65 backdrop-blur-sm text-slate-200 hover:text-white hover:bg-[#040B1A]/90 border border-white/10 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -305,7 +305,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
               {t('authEmail')}
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Mail className="w-4 h-4 text-slate-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="email"
                 required
@@ -314,7 +314,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
                 autoComplete="email"
-                className="w-full h-11 pl-10 pr-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
+                className="w-full h-11 ps-10 pe-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
               />
             </div>
           </div>
@@ -326,7 +326,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                   {t('authPassword')}
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-slate-500 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
@@ -335,13 +335,13 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={t('authPasswordPlaceholder')}
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    className="w-full h-11 pl-10 pr-10 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
+                    className="w-full h-11 ps-10 pe-10 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
                     aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
-                    className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-400 hover:text-white"
+                    className="absolute end-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-400 hover:text-white"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>

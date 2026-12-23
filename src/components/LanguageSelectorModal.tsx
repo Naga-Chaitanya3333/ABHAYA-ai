@@ -45,12 +45,12 @@ export function LanguageSelectorModal({
           type="button"
           onClick={onClose}
           aria-label={t('close')}
-          className="absolute top-4 right-4 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+          className="absolute top-4 end-4 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="pr-12 mb-5">
+        <div className="pe-12 mb-5">
           <h2 className="text-2xl font-semibold text-white">{t('languageTitle')}</h2>
           <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">
             {t('languageSubtitle')}
@@ -58,17 +58,17 @@ export function LanguageSelectorModal({
         </div>
 
         <div className="relative mb-5">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-400 absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('languageSearchPlaceholder')}
-            className="w-full h-11 pl-10 pr-4 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
+            className="w-full h-11 ps-10 pe-4 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
           />
         </div>
 
-        <div className="overflow-y-auto flex-1 pr-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <div className="overflow-y-auto flex-1 pe-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {filtered.map((lang) => {
             const active = lang.code === language;
             return (
@@ -77,7 +77,7 @@ export function LanguageSelectorModal({
                 type="button"
                 onClick={() => handleChoose(lang.code)}
                 dir={lang.dir}
-                className={`min-h-[68px] p-3.5 rounded-xl border text-left transition-colors flex items-center justify-between gap-3 ${
+                className={`min-h-[68px] p-3.5 rounded-xl border text-start transition-colors flex items-center justify-between gap-3 ${
                   active
                     ? 'bg-violet-600/20 border-violet-400/70 text-white'
                     : 'bg-[#0B1120]/80 border-white/10 hover:border-white/25 text-slate-200'

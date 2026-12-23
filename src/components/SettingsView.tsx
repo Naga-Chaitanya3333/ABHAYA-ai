@@ -166,7 +166,7 @@ export function SettingsView({
               key={id}
               type="button"
               onClick={() => onNavigate(id)}
-              className="min-h-[44px] px-4 rounded-xl abhaya-surface text-sm font-medium text-white text-left hover:border-violet-400/40 transition-colors"
+              className="min-h-[44px] px-4 rounded-xl abhaya-surface text-sm font-medium text-white text-start hover:border-violet-400/40 transition-colors"
             >
               {label}
             </button>

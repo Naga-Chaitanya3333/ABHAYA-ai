@@ -60,7 +60,7 @@ export function SafetyTipsView() {
                 <button
                   type="button"
                   onClick={() => setOpenId(isOpen ? '' : tip.id)}
-                  className="w-full flex items-start justify-between gap-4 text-left"
+                  className="w-full flex items-start justify-between gap-4 text-start"
                 >
                   <div>
                     <p className="text-xs text-violet-300 capitalize mb-1">{tip.category}</p>
@@ -74,7 +74,7 @@ export function SafetyTipsView() {
                   />
                 </button>
                 {isOpen && (
-                  <ul className="mt-4 space-y-2.5 pl-4 text-sm text-slate-200 leading-relaxed list-disc marker:text-violet-400">
+                  <ul className="mt-4 space-y-2.5 ps-4 text-sm text-slate-200 leading-relaxed list-disc marker:text-violet-400">
                     {tip.steps.map((step, idx) => (
                       <li key={idx}>{step}</li>
                     ))}

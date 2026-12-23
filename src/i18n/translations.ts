@@ -2110,6 +2110,46 @@ export const TRANSLATIONS: Record<LanguageCode, PartialTranslations> = {
   },
 };
 
+const LOADED_FULL_LOCALES = new Set<LanguageCode>(['en', 'hi', 'te']);
+const INFLIGHT_LOCALE_LOADS = new Map<LanguageCode, Promise<void>>();
+
+const LOCALE_LOADERS: Partial<Record<LanguageCode, () => Promise<Record<TranslationKey, string>>>> = {
+  ta: () => import('./locales/ta').then((m) => m.TA_TRANSLATIONS),
+  kn: () => import('./locales/kn').then((m) => m.KN_TRANSLATIONS),
+  ml: () => import('./locales/ml').then((m) => m.ML_TRANSLATIONS),
+  mr: () => import('./locales/mr').then((m) => m.MR_TRANSLATIONS),
+  bn: () => import('./locales/bn').then((m) => m.BN_TRANSLATIONS),
+  gu: () => import('./locales/gu').then((m) => m.GU_TRANSLATIONS),
+  pa: () => import('./locales/pa').then((m) => m.PA_TRANSLATIONS),
+  or: () => import('./locales/or').then((m) => m.OR_TRANSLATIONS),
+  ur: () => import('./locales/ur').then((m) => m.UR_TRANSLATIONS),
+};
+
+export function isLocaleLoaded(lang: LanguageCode): boolean {
+  return LOADED_FULL_LOCALES.has(lang) || !LOCALE_LOADERS[lang];
+}
+
+export function loadLocaleBundle(lang: LanguageCode): Promise<boolean> {
+  if (LOADED_FULL_LOCALES.has(lang)) return Promise.resolve(false);
+  const loader = LOCALE_LOADERS[lang];
+  if (!loader) return Promise.resolve(false);
+
+  const existing = INFLIGHT_LOCALE_LOADS.get(lang);
+  if (existing) return existing.then(() => true);
+
+  const task = loader()
+    .then((bundle) => {
+      TRANSLATIONS[lang] = bundle;
+      LOADED_FULL_LOCALES.add(lang);
+    })
+    .finally(() => {
+      INFLIGHT_LOCALE_LOADS.delete(lang);
+    });
+
+  INFLIGHT_LOCALE_LOADS.set(lang, task);
+  return task.then(() => true);
+}
+
 export function translate(
   lang: LanguageCode,
   key: TranslationKey,
@@ -2124,3 +2164,4 @@ export function translate(
   }
   return out;
 }
+

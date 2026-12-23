@@ -189,7 +189,7 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
                 {fullName || 'ABHAYA User'}
               </h2>
             </div>
-            <div className="text-right">
+            <div className="text-end">
               <p className="text-xs text-slate-400">{t('medicalBloodGroup')}</p>
               <p className="text-2xl font-mono font-semibold text-white">
                 {bloodType || '—'}

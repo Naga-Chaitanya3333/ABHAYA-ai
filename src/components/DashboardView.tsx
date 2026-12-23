@@ -156,7 +156,7 @@ export function DashboardView({
             </div>
           </div>
 
-          <div className="lg:col-span-4 hidden lg:flex flex-col items-end justify-center text-right">
+          <div className="lg:col-span-4 hidden lg:flex flex-col items-end justify-center text-end">
             <p className="text-xs text-slate-400">{t('indiaEmergencyLabel')}</p>
             <p className="text-5xl font-mono font-semibold text-white tabular-nums mt-1">112</p>
             <p className="text-xs text-slate-300 mt-1.5">181 · 1091 · 108 · 1930</p>
@@ -239,7 +239,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('contacts')}
-          className="abhaya-surface hover:border-violet-400/40 rounded-xl p-5 text-left transition-colors flex flex-col justify-between gap-3"
+          className="abhaya-surface hover:border-violet-400/40 rounded-xl p-5 text-start transition-colors flex flex-col justify-between gap-3"
         >
           <div className="flex items-center justify-between text-slate-400">
             <Users className="w-4 h-4" />
@@ -258,7 +258,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('location')}
-          className="abhaya-surface hover:border-violet-400/40 rounded-xl p-5 text-left transition-colors flex flex-col justify-between gap-3"
+          className="abhaya-surface hover:border-violet-400/40 rounded-xl p-5 text-start transition-colors flex flex-col justify-between gap-3"
         >
           <div className="flex items-center justify-between text-slate-400">
             <MapPin className="w-4 h-4" />
@@ -277,7 +277,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('medical')}
-          className="abhaya-surface hover:border-violet-400/40 rounded-xl p-5 text-left transition-colors flex flex-col justify-between gap-3"
+          className="abhaya-surface hover:border-violet-400/40 rounded-xl p-5 text-start transition-colors flex flex-col justify-between gap-3"
         >
           <div className="flex items-center justify-between text-slate-400">
             <FileHeart className="w-4 h-4" />
@@ -294,7 +294,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('checkin')}
-          className="abhaya-surface hover:border-violet-400/40 rounded-xl p-5 text-left transition-colors flex flex-col justify-between gap-3"
+          className="abhaya-surface hover:border-violet-400/40 rounded-xl p-5 text-start transition-colors flex flex-col justify-between gap-3"
         >
           <div className="flex items-center justify-between text-slate-400">
             <Clock className="w-4 h-4" />
@@ -372,7 +372,7 @@ export function DashboardView({
                 key={section}
                 type="button"
                 onClick={() => onNavigate(section)}
-                className="w-full py-3.5 flex items-center justify-between gap-4 text-left hover:bg-white/[0.02] transition-colors group"
+                className="w-full py-3.5 flex items-center justify-between gap-4 text-start hover:bg-white/[0.02] transition-colors group"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-white group-hover:text-violet-200 transition-colors">

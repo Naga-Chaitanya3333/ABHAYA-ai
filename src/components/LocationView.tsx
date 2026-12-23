@@ -399,7 +399,7 @@ export function LocationView({
                     <p className="text-xs font-medium text-slate-300">
                       {t('selectContactsToShare')}
                     </p>
-                    <div className="max-h-28 overflow-y-auto space-y-1 pr-1">
+                    <div className="max-h-28 overflow-y-auto space-y-1 pe-1">
                       {trustedContacts.map((c) => (
                         <label
                           key={c.id}
@@ -425,7 +425,7 @@ export function LocationView({
             <dl className="divide-y divide-white/8 text-xs pt-2 border-t border-white/10">
               <div className="py-2 flex justify-between gap-3">
                 <dt className="text-slate-400">{t('coordinatesLabel')}</dt>
-                <dd className="font-mono tabular-nums text-white text-right">
+                <dd className="font-mono tabular-nums text-white text-end">
                   {effectiveCoords
                     ? `${effectiveCoords.latitude.toFixed(5)}, ${effectiveCoords.longitude.toFixed(5)}`
                     : '—'}
@@ -439,14 +439,14 @@ export function LocationView({
               </div>
               <div className="py-2 flex justify-between gap-3">
                 <dt className="text-slate-400">{t('lastUpdatedLabel')}</dt>
-                <dd className="text-slate-200 text-right">
+                <dd className="text-slate-200 text-end">
                   {effectiveCoords ? formatTimestamp(effectiveCoords.timestamp) : '—'}
                 </dd>
               </div>
               {activeShare && (
                 <div className="py-2 flex justify-between gap-3">
                   <dt className="text-slate-400">{t('sharedWithLabel')}</dt>
-                  <dd className="text-slate-200 text-right truncate">
+                  <dd className="text-slate-200 text-end truncate">
                     {activeShare.sharedWithSummary || 'Personal'}
                   </dd>
                 </div>

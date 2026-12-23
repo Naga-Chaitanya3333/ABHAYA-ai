@@ -202,13 +202,13 @@ export function LiveSafetyMap({
         onClick={handleRecenter}
         title="Recenter map"
         aria-label="Recenter map"
-        className="absolute top-3 right-3 z-[400] min-h-[40px] min-w-[40px] rounded-lg bg-[#131C31]/95 hover:bg-[#1C2742] text-white border border-white/15 flex items-center justify-center shadow-lg transition-colors"
+        className="absolute top-3 end-3 z-[400] min-h-[40px] min-w-[40px] rounded-lg bg-[#131C31]/95 hover:bg-[#1C2742] text-white border border-white/15 flex items-center justify-center shadow-lg transition-colors"
       >
         <Crosshair className="w-4 h-4" />
       </button>
 
       {onSelectDestination && (
-        <div className="pointer-events-none absolute bottom-7 left-3 z-[400] bg-[#0B1120]/85 border border-white/12 rounded-md px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur-sm">
+        <div className="pointer-events-none absolute bottom-7 start-3 z-[400] bg-[#0B1120]/85 border border-white/12 rounded-md px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur-sm">
           Tap map to set destination pin
         </div>
       )}

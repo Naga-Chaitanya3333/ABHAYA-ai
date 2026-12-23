@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { getLanguageMeta, type LanguageCode, type LanguageMeta } from '../i18n/languages';
-import { translate, type TranslationKey } from '../i18n/translations';
+import { isLocaleLoaded, loadLocaleBundle, translate, type TranslationKey } from '../i18n/translations';
 
 const LANG_STORAGE_KEY = 'abhaya2_preferred_language';
 
@@ -60,6 +60,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     }
     return 'en';
   });
+  const [localeVersion, setLocaleVersion] = useState(0);
 
   const languageMeta = useMemo(() => getLanguageMeta(language), [language]);
 
@@ -74,6 +75,22 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore
     }
+
+    let cancelled = false;
+    if (!isLocaleLoaded(languageMeta.code)) {
+      loadLocaleBundle(languageMeta.code)
+        .then((didUpdate) => {
+          if (!cancelled && didUpdate) {
+            setLocaleVersion((v) => v + 1);
+          }
+        })
+        .catch(() => {
+          // Keep built-in stub/English fallback if chunk fails offline.
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [languageMeta]);
 
   const setLanguage = useCallback((code: LanguageCode) => {
@@ -83,13 +100,26 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore
     }
+    if (!isLocaleLoaded(resolved)) {
+      loadLocaleBundle(resolved)
+        .then((didUpdate) => {
+          if (didUpdate) {
+            setLocaleVersion((v) => v + 1);
+          }
+        })
+        .catch(() => {
+          // Ignore network error and let fallback render cleanly.
+        });
+    }
     setLanguageState(resolved);
   }, []);
 
   const t = useCallback(
-    (key: TranslationKey, vars?: Record<string, string | number>) =>
-      translate(languageMeta.code, key, vars),
-    [languageMeta.code]
+    (key: TranslationKey, vars?: Record<string, string | number>) => {
+      void localeVersion;
+      return translate(languageMeta.code, key, vars);
+    },
+    [languageMeta.code, localeVersion]
   );
 
   const value = useMemo<LanguageContextValue>(
