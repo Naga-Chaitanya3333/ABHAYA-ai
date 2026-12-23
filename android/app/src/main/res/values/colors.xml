@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="abhaya_bg">#0B1120</color>
+    <color name="abhaya_surface">#131C31</color>
+    <color name="abhaya_surface_alt">#1B2742</color>
+    <color name="abhaya_red">#DC2626</color>
+    <color name="abhaya_red_dark">#7F1D1D</color>
+    <color name="abhaya_accent">#A78BFA</color>
+    <color name="abhaya_accent_deep">#7C3AED</color>
+    <color name="abhaya_text">#F1F5F9</color>
+    <color name="abhaya_text_muted">#94A3B8</color>
+    <color name="abhaya_border">#24324D</color>
+</resources>

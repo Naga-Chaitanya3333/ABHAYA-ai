@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AbhayaSos" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/abhaya_accent_deep</item>
+        <item name="colorOnPrimary">@color/abhaya_text</item>
+        <item name="colorError">@color/abhaya_red</item>
+        <item name="android:windowBackground">@color/abhaya_bg</item>
+        <item name="android:statusBarColor">@color/abhaya_bg</item>
+        <item name="android:navigationBarColor">@color/abhaya_bg</item>
+    </style>
+</resources>

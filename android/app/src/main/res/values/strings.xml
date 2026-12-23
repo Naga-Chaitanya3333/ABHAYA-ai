@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ABHAYA SOS</string>
+    <string name="app_subtitle">Native Android Emergency Companion</string>
+    <string name="tile_label">ABHAYA SOS</string>
+    <string name="tile_subtitle">5s countdown</string>
+    <string name="widget_label">ABHAYA 1-Tap SOS</string>
+    <string name="widget_button_text">SOS</string>
+    <string name="shortcut_sos_short">Trigger SOS</string>
+    <string name="shortcut_sos_long">Start ABHAYA SOS Countdown</string>
+
+    <string name="power_banner_title">About Triple Power-Button Press</string>
+    <string name="power_banner_body">Android reserves physical power-button presses for the OS. Third-party apps cannot intercept or override them. Use Android\'s built-in Emergency SOS for hardware power-button calling, or trigger ABHAYA using the Quick Settings tile, Home Screen widget, app shortcut, Hold-to-SOS button, or optional foreground volume-down shortcut below.</string>
+    <string name="btn_open_system_sos">Open Android Emergency SOS Settings</string>
+
+    <string name="hold_button_text">HOLD 1.5s\nFOR SOS</string>
+    <string name="hold_instruction">Press and hold for 1.5 seconds to start a cancellable 5-second countdown.</string>
+    <string name="hold_progress">Keep holding to start SOS countdown…</string>
+    <string name="sos_active_hint">SOS mode is active. Review your location and confirm SMS or calls manually.</string>
+
+    <string name="volume_trigger_label">Triple Volume-Down trigger (screen open only)</string>
+    <string name="volume_trigger_note">Only works while this ABHAYA screen is open in the foreground. Cannot run in the background or when the phone is locked.</string>
+
+    <string name="countdown_title">SOS STARTING IN</string>
+    <string name="countdown_subtitle">No SMS or call has been sent yet.</string>
+    <string name="btn_cancel_sos">CANCEL SOS</string>
+
+    <string name="active_sos_title">SOS ACTIVE — MANUAL CONFIRMATION</string>
+    <string name="location_fetching">Fetching current device location…</string>
+    <string name="location_requesting_permission">Requesting location permission…</string>
+    <string name="location_permission_denied">Location unavailable: permission was denied.</string>
+    <string name="location_unavailable">Location unavailable (GPS off or signal not ready).</string>
+    <string name="location_kind_live">Current GPS</string>
+    <string name="location_kind_last_known">Last known</string>
+    <string name="location_ready_format">%1$s: %.6f, %.6f (±%4$dm)</string>
+
+    <string name="delivery_honest_idle">Nothing has been sent or called yet. Tapping SMS or Call opens your phone\'s app so you confirm delivery.</string>
+    <string name="delivery_sms_opened_format">SMS draft opened for %1$d trusted contact(s). Tap Send in your SMS app — ABHAYA cannot confirm delivery.</string>
+    <string name="delivery_single_sms_opened_format">SMS draft opened for %1$s. Tap Send in your SMS app — ABHAYA cannot confirm delivery.</string>
+    <string name="delivery_dialer_opened_format">Dialer opened for %1$s. Tap Call on your phone to connect.</string>
+
+    <string name="btn_prepare_bulk_sms">Prepare SMS Draft (Trusted Contacts)</string>
+    <string name="btn_dial_112">Dial India Emergency 112</string>
+    <string name="btn_end_sos">End SOS Mode</string>
+    <string name="label_official_112">India Emergency Helpline 112</string>
+
+    <string name="contacts_section_title">Primary Emergency Contacts (3 Slots)</string>
+    <string name="contacts_section_note">Stored privately on this device. Slots 1 &amp; 2 hold personal trusted contacts. Slot 3 can hold either a trusted person or official India Emergency Helpline 112 (excluded from SMS drafts).</string>
+    <string name="slot_1_title">SLOT 1 — Family / Trusted Contact</string>
+    <string name="slot_2_title">SLOT 2 — Family / Trusted Contact</string>
+    <string name="slot_3_title">SLOT 3 — Trusted Person or Official 112</string>
+    <string name="slot_empty">Not configured yet</string>
+    <string name="active_contacts_empty">No contacts saved yet. You can still dial 112 below.</string>
+    <string name="badge_official_service">Official Service</string>
+    <string name="badge_personal_contact">Trusted Person</string>
+
+    <string name="btn_add">Add</string>
+    <string name="btn_edit">Edit</string>
+    <string name="btn_remove">Remove</string>
+    <string name="btn_call">Call</string>
+    <string name="btn_sms">SMS</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_cancel">Cancel</string>
+
+    <string name="dialog_slot_title_format">Configure Emergency Slot %1$d</string>
+    <string name="dialog_use_112">Use Official India Emergency Helpline (112)</string>
+    <string name="dialog_name_hint">Full name (e.g. Priya Sharma)</string>
+    <string name="dialog_phone_hint">Indian number (e.g. +91 98765 43210)</string>
+    <string name="dialog_relationship_hint">Relationship (e.g. Mother, Sister, Friend)</string>
+
+    <string name="error_no_personal_contacts">Add at least one personal trusted contact in Slots 1–3 before preparing an SMS draft.</string>
+    <string name="error_no_sms_app">No SMS app found on this device.</string>
+    <string name="error_no_dialer_app">No phone dialer app found on this device.</string>
+    <string name="error_invalid_contact">Please enter a valid contact name and Indian phone number.</string>
+
+    <string name="toast_location_granted">Location permission granted.</string>
+    <string name="toast_settings_unavailable">Open Settings → Safety &amp; emergency → Emergency SOS on your phone.</string>
+    <string name="toast_sos_cancelled">SOS countdown cancelled. Nothing was sent.</string>
+    <string name="toast_sos_ended">SOS mode ended.</string>
+</resources>

@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/abhaya_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="18dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/app_name"
+            android:textColor="@color/abhaya_text"
+            android:textSize="26sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="16dp"
+            android:text="@string/app_subtitle"
+            android:textColor="@color/abhaya_text_muted"
+            android:textSize="13sp" />
+
+        <!-- Power-button platform honesty banner -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:background="@color/abhaya_surface"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/power_banner_title"
+                android:textColor="@color/abhaya_accent"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:lineSpacingExtra="2dp"
+                android:text="@string/power_banner_body"
+                android:textColor="@color/abhaya_text_muted"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btn_open_system_sos"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="@color/abhaya_accent_deep"
+                android:text="@string/btn_open_system_sos"
+                android:textAllCaps="false"
+                android:textColor="@color/abhaya_text" />
+        </LinearLayout>
+
+        <!-- Hold-to-SOS primary trigger -->
+        <Button
+            android:id="@+id/btn_hold_sos"
+            android:layout_width="match_parent"
+            android:layout_height="120dp"
+            android:backgroundTint="@color/abhaya_red"
+            android:text="@string/hold_button_text"
+            android:textColor="#FFFFFF"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_hold_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="14dp"
+            android:gravity="center"
+            android:text="@string/hold_instruction"
+            android:textColor="@color/abhaya_text_muted"
+            android:textSize="12sp" />
+
+        <!-- Cancellable 5-second countdown panel -->
+        <LinearLayout
+            android:id="@+id/card_countdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:background="@color/abhaya_red_dark"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="18dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/countdown_title"
+                android:textColor="#FEE2E2"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_countdown_seconds"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginVertical="4dp"
+                android:text="5"
+                android:textColor="#FFFFFF"
+                android:textSize="54sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:text="@string/countdown_subtitle"
+                android:textColor="#FECACA"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btn_cancel_countdown"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:backgroundTint="#FFFFFF"
+                android:text="@string/btn_cancel_sos"
+                android:textColor="@color/abhaya_red_dark"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Active SOS panel -->
+        <LinearLayout
+            android:id="@+id/card_active_sos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:background="@color/abhaya_surface_alt"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/active_sos_title"
+                android:textColor="#FCA5A5"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_location_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/location_fetching"
+                android:textColor="@color/abhaya_text"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tv_delivery_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="@string/delivery_honest_idle"
+                android:textColor="@color/abhaya_text_muted"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btn_prepare_bulk_sms"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:backgroundTint="@color/abhaya_accent_deep"
+                android:text="@string/btn_prepare_bulk_sms"
+                android:textAllCaps="false"
+                android:textColor="@color/abhaya_text" />
+
+            <Button
+                android:id="@+id/btn_dial_112"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/abhaya_red"
+                android:text="@string/btn_dial_112"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/active_contacts_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
+
+            <Button
+                android:id="@+id/btn_end_sos"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:backgroundTint="@color/abhaya_surface"
+                android:text="@string/btn_end_sos"
+                android:textAllCaps="false"
+                android:textColor="@color/abhaya_text" />
+        </LinearLayout>
+
+        <!-- Opt-in foreground-only triple volume-down toggle -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="18dp"
+            android:background="@color/abhaya_surface"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switch_volume_trigger"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/volume_trigger_label"
+                android:textColor="@color/abhaya_text"
+                android:textSize="13sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/volume_trigger_note"
+                android:textColor="@color/abhaya_text_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- 3 primary emergency contact slots -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/contacts_section_title"
+            android:textColor="@color/abhaya_text"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="12dp"
+            android:text="@string/contacts_section_note"
+            android:textColor="@color/abhaya_text_muted"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:id="@+id/contacts_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

@@ -417,7 +417,7 @@ export function SosModule({
             </div>
 
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              ABHAYA never sends automatic SMS or places automatic calls to emergency services. Tapping Call, SMS, or WhatsApp opens your device app so you stay in control.
+              ABHAYA never sends automatic SMS or places automatic calls to emergency services. Tapping Call, SMS, or WhatsApp opens your device app so you stay in control. Web browsers cannot detect physical power-button presses — on Android, enable hardware SOS in <span className="text-slate-300">Settings → Safety &amp; emergency → Emergency SOS</span> (a separate native Android companion module is included in <code className="text-slate-300">/android</code>).
             </p>
 
             {activeSos && (
