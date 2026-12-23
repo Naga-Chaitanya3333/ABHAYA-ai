@@ -1,5 +1,6 @@
 import { MicOff, Phone, PhoneOff, Volume2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 import { safetyAudio } from '../services/audioService';
 import { formatDuration } from '../utils/validation';
 
@@ -16,6 +17,7 @@ export function FakeCallOverlay({
   callerNumber,
   onClose,
 }: FakeCallOverlayProps) {
+  const { t } = useLanguage();
   const [answered, setAnswered] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -50,7 +52,7 @@ export function FakeCallOverlay({
     >
       <div className="text-center mt-8">
         <p className="text-sm text-slate-400 tracking-wide mb-3">
-          {answered ? 'Connected' : 'Incoming voice call'}
+          {answered ? t('fakeCallConnected') : t('fakeCallIncoming')}
         </p>
         <h2 className="text-4xl font-semibold text-white tracking-tight">{callerName}</h2>
         <p className="text-sm text-slate-300 mt-2">{callerLabel}</p>
@@ -73,7 +75,7 @@ export function FakeCallOverlay({
               }`}
             >
               <MicOff className="w-5 h-5" />
-              <span>{muted ? 'Muted' : 'Mute'}</span>
+              <span>{muted ? t('fakeCallMuted') : t('fakeCallMute')}</span>
             </button>
             <button
               type="button"
@@ -83,7 +85,7 @@ export function FakeCallOverlay({
               }`}
             >
               <Volume2 className="w-5 h-5" />
-              <span>Speaker</span>
+              <span>{t('fakeCallSpeaker')}</span>
             </button>
           </div>
           <div className="flex justify-center">
@@ -93,7 +95,7 @@ export function FakeCallOverlay({
                 safetyAudio.stopRingtone();
                 onClose();
               }}
-              aria-label="End call"
+              aria-label={t('fakeCallEnd')}
               className="w-18 h-18 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center transition-transform active:scale-95"
             >
               <PhoneOff className="w-7 h-7 text-white" />
@@ -113,7 +115,7 @@ export function FakeCallOverlay({
             <span className="w-16 h-16 rounded-full bg-red-600 hover:bg-red-500 flex items-center justify-center transition-transform active:scale-95">
               <PhoneOff className="w-6 h-6 text-white" />
             </span>
-            <span>Decline</span>
+            <span>{t('fakeCallDecline')}</span>
           </button>
 
           <button
@@ -124,7 +126,7 @@ export function FakeCallOverlay({
             <span className="w-16 h-16 rounded-full bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center transition-transform active:scale-95">
               <Phone className="w-6 h-6 text-white" />
             </span>
-            <span>Answer</span>
+            <span>{t('fakeCallAnswer')}</span>
           </button>
         </div>
       )}

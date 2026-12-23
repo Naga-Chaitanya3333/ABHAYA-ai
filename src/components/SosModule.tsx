@@ -48,6 +48,7 @@ interface SosModuleProps {
   location: GeoLocationData | null;
   isLastKnownLocation?: boolean;
   locationStatus: string;
+  locationError?: string;
   contacts: EmergencyContact[];
   alertMessage: string;
   addressNote: string;
@@ -73,6 +74,7 @@ export function SosModule({
   location,
   isLastKnownLocation = false,
   locationStatus,
+  locationError = '',
   contacts,
   alertMessage,
   addressNote,
@@ -90,6 +92,10 @@ export function SosModule({
 }: SosModuleProps) {
   const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const [isOnline, setIsOnline] = useState(
+    () => (typeof navigator === 'undefined' ? true : navigator.onLine)
+  );
   const [resolutionNote, setResolutionNote] = useState('');
   const [selectedPreset, setSelectedPreset] = useState<(typeof FAKE_CALL_PRESETS)[number]>(
     FAKE_CALL_PRESETS[0]
@@ -111,6 +117,17 @@ export function SosModule({
       setContactAttempts({});
     }
   }, [activeSos?.id]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   const updateAttempts = (
     updater: (prev: Record<string, SosContactAttempt>) => Record<string, SosContactAttempt>
@@ -173,22 +190,29 @@ export function SosModule({
   };
 
   const formatAttemptStatus = (attempt?: SosContactAttempt): string => {
-    if (!attempt || attempt.status === 'not_initiated') return 'Not initiated';
+    if (!attempt || attempt.status === 'not_initiated') return t('sosStatusNotInitiated');
     const time = new Date(attempt.updatedAtMs).toLocaleTimeString('en-IN', {
       hour: '2-digit',
       minute: '2-digit',
     });
     switch (attempt.status) {
       case 'dialer_opened':
-        return `Dialer opened · ${time} — awaiting call`;
+        return t('sosStatusDialerOpened', { time });
       case 'sms_draft_opened':
-        return `SMS draft opened · ${time} — press Send`;
+        return t('sosStatusSmsOpened', { time });
       case 'whatsapp_opened':
-        return `WhatsApp opened · ${time} — press Send`;
+        return t('sosStatusWhatsAppOpened', { time });
       case 'user_confirmed':
-        return `Confirmed by you · ${time}`;
+        return t('sosStatusConfirmed', { time });
     }
   };
+
+  const getSlotTitle = (slot: 1 | 2 | 3) =>
+    slot === 1
+      ? t('contactsSlot1Title')
+      : slot === 2
+        ? t('contactsSlot2Title')
+        : t('contactsSlot3Title');
 
   const initiatedCount = PRIMARY_SLOT_CONFIG.filter((m) => {
     const contact = slotMap[m.slot];
@@ -208,12 +232,14 @@ export function SosModule({
       : INDIA_HELPLINES.filter((h) => h.category === helplineFilter);
 
   const handleCopy = async () => {
+    setCopyFailed(false);
     try {
       await navigator.clipboard.writeText(alertMessage);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
-      // Fallback ignored
+      setCopyFailed(true);
+      window.setTimeout(() => setCopyFailed(false), 3000);
     }
   };
 
@@ -272,7 +298,7 @@ export function SosModule({
                   </span>
                 </div>
                 <p className="text-xs text-red-100 mt-4 max-w-xs leading-relaxed">
-                  Share your alert message with trusted contacts or call 112 immediately.
+                  {t('sosActiveHint')}
                 </p>
               </>
             ) : (
@@ -290,8 +316,8 @@ export function SosModule({
                 </button>
                 <p className="text-xs text-slate-400 mt-4 max-w-xs leading-relaxed">
                   {countdownSecondsSetting > 0
-                    ? `Starts a ${countdownSecondsSetting}-second cancellable countdown before activating your alert.`
-                    : 'Activates emergency alert immediately without countdown.'}
+                    ? t('sosCountdownDesc', { seconds: countdownSecondsSetting })
+                    : t('sosInstantDesc')}
                 </p>
               </>
             )}
@@ -356,7 +382,7 @@ export function SosModule({
                   className="min-h-[46px] px-4 rounded-lg bg-white/8 hover:bg-white/12 text-slate-300 text-sm font-medium flex items-center justify-center gap-2 border border-white/10 transition-colors whitespace-nowrap"
                 >
                   <MessageSquare className="w-4 h-4" />
-                  <span>Add SMS contact</span>
+                  <span>{t('addSmsContact')}</span>
                 </button>
               )}
 
@@ -366,7 +392,7 @@ export function SosModule({
                 className="min-h-[46px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-white text-sm font-medium flex items-center justify-center gap-2 border border-white/10 transition-colors whitespace-nowrap"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? t('copied') : t('copyAlert')}</span>
+                <span>{copied ? t('copied') : copyFailed ? t('sosCopyBlocked') : t('copyAlert')}</span>
               </button>
 
               <button
@@ -384,7 +410,7 @@ export function SosModule({
                 <MapPin className="w-4 h-4 text-violet-300 shrink-0" />
                 {location ? (
                   <span className="font-mono tabular-nums">
-                    {isLastKnownLocation ? 'Last known · ' : ''}
+                    {isLastKnownLocation ? t('sosLastKnownPrefix') : ''}
                     {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · ±{location.accuracy}m
                     {isLastKnownLocation ? ` (${formatTimestamp(location.timestamp)})` : ''}
                   </span>
@@ -416,14 +442,29 @@ export function SosModule({
               </div>
             </div>
 
+            {(!isOnline || locationError || locationStatus === 'denied' || locationStatus === 'unavailable') && (
+              <div
+                role="alert"
+                className="rounded-lg bg-amber-950/40 border border-amber-500/40 px-3.5 py-2.5 text-xs text-amber-100 leading-relaxed space-y-1"
+              >
+                {!isOnline && <p>{t('sosOfflineNotice')}</p>}
+                {(locationError || locationStatus === 'denied' || locationStatus === 'unavailable') && (
+                  <p>{locationError || t('sosGpsUnavailableNotice')}</p>
+                )}
+              </div>
+            )}
+
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              ABHAYA never sends automatic SMS or places automatic calls to emergency services. Tapping Call, SMS, or WhatsApp opens your device app so you stay in control. Web browsers cannot detect physical power-button presses — on Android, enable hardware SOS in <span className="text-slate-300">Settings → Safety &amp; emergency → Emergency SOS</span> (a separate native Android companion module is included in <code className="text-slate-300">/android</code>).
+              {t('sosDisclaimerText')}
+            </p>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              {t('sosPlatformNote')}
             </p>
 
             {activeSos && (
               <div className="pt-4 border-t border-red-400/30 space-y-3">
                 <label className="block text-xs font-medium text-red-100">
-                  Resolution note (optional)
+                  {t('sosResolutionNoteLabel')}
                 </label>
                 <div className="flex flex-col sm:flex-row gap-3">
                   <input
@@ -431,7 +472,7 @@ export function SosModule({
                     maxLength={300}
                     value={resolutionNote}
                     onChange={(e) => setResolutionNote(e.target.value)}
-                    placeholder="e.g., Reached home safely / with family"
+                    placeholder={t('sosResolutionPlaceholder')}
                     className="flex-1 h-11 px-3.5 rounded-lg bg-[#0B1120]/90 border border-white/15 text-sm text-white placeholder:text-slate-500"
                   />
                   <button
@@ -462,21 +503,25 @@ export function SosModule({
       </section>
 
       {/* Primary Emergency Contacts (All 3 Slots + Honest Status) */}
-      <section aria-label="Emergency contact status" className="abhaya-surface rounded-2xl p-6 space-y-5">
+      <section aria-label={t('sosPrimaryContactsHeading')} className="abhaya-surface rounded-2xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-white/10 pb-4">
           <div>
             <h3 className="text-lg font-semibold text-white">
-              Primary Emergency Contacts (3 Slots)
+              {t('sosPrimaryContactsHeading')}
             </h3>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed max-w-2xl">
-              Review all three configured contacts below. Status shows only what you actually initiated on this device — ABHAYA cannot confirm carrier SMS or call delivery from the browser.
+              {t('sosPrimaryContactsDesc')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs shrink-0">
             <span className="font-mono tabular-nums text-slate-300">
               {configuredCount > 0
-                ? `${initiatedCount}/${configuredCount} initiated · ${confirmedCount} confirmed`
-                : '0/3 configured'}
+                ? t('sosInitiatedSummary', {
+                    initiated: initiatedCount,
+                    configured: configuredCount,
+                    confirmed: confirmedCount,
+                  })
+                : t('sosZeroConfigured')}
             </span>
             {onManageContacts && (
               <button
@@ -484,7 +529,7 @@ export function SosModule({
                 onClick={onManageContacts}
                 className="text-violet-300 hover:text-violet-200 font-medium underline underline-offset-4 whitespace-nowrap"
               >
-                Manage contacts
+                {t('sosManageContacts')}
               </button>
             )}
           </div>
@@ -514,7 +559,7 @@ export function SosModule({
                 <div className="space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      {meta.title}
+                      {getSlotTitle(meta.slot)}
                     </span>
                     {contact ? (
                       <span
@@ -529,10 +574,10 @@ export function SosModule({
                         ) : (
                           <Users className="w-3 h-3" />
                         )}
-                        <span>{isEmergency ? 'Official Service' : typeLabel}</span>
+                        <span>{isEmergency ? t('sosOfficialService') : typeLabel}</span>
                       </span>
                     ) : (
-                      <span className="text-[10px] text-slate-500">Not set</span>
+                      <span className="text-[10px] text-slate-500">{t('sosNotSet')}</span>
                     )}
                   </div>
 
@@ -549,9 +594,7 @@ export function SosModule({
                         {contact.phone}
                       </p>
                       <p className="text-xs text-slate-400">
-                        {isEmergency
-                          ? 'Official 24×7 Police / Fire / Ambulance — manual call only'
-                          : contact.relationship}
+                        {isEmergency ? t('sosEmergencySlotDesc') : contact.relationship}
                       </p>
 
                       {/* Honest Delivery / Initiation Status */}
@@ -575,9 +618,7 @@ export function SosModule({
                   ) : (
                     <div className="py-3 space-y-2">
                       <p className="text-xs text-slate-400 leading-relaxed">
-                        {meta.slot === 3
-                          ? 'Not configured. Add India Emergency Helpline 112 or a third trusted person.'
-                          : 'Not configured. Add a trusted family member or friend.'}
+                        {meta.slot === 3 ? t('sosEmptySlot3Desc') : t('sosEmptySlotDesc')}
                       </p>
                       {onManageContacts && (
                         <button
@@ -585,7 +626,7 @@ export function SosModule({
                           onClick={onManageContacts}
                           className="text-xs text-violet-300 hover:text-violet-200 underline underline-offset-4 font-medium"
                         >
-                          Configure Contact {meta.slot}
+                          {t('sosConfigureSlot', { slot: meta.slot })}
                         </button>
                       )}
                     </div>
@@ -609,7 +650,7 @@ export function SosModule({
                         ) : (
                           <Phone className="w-3.5 h-3.5" />
                         )}
-                        <span>{isEmergency ? 'Call 112' : 'Call'}</span>
+                        <span>{isEmergency ? t('call112') : t('sosCall')}</span>
                       </a>
 
                       {!isEmergency && (
@@ -643,7 +684,7 @@ export function SosModule({
                         }
                         className="text-[11px] text-emerald-300 hover:text-emerald-200 underline underline-offset-4"
                       >
-                        {isEmergency ? 'Confirm I called 112' : 'Confirm I sent / spoke'}
+                        {isEmergency ? t('sosConfirmCalled112') : t('sosConfirmSentSpoke')}
                       </button>
                     )}
                   </div>
@@ -714,15 +755,15 @@ export function SosModule({
               onChange={(e) => setFakeCallDelay(Number(e.target.value))}
               className="h-11 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
             >
-              <option value={0}>Ring immediately</option>
-              <option value={10}>Delay 10 seconds</option>
-              <option value={30}>Delay 30 seconds</option>
+              <option value={0}>{t('ringImmediately')}</option>
+              <option value={10}>{t('delay10s')}</option>
+              <option value={30}>{t('delay30s')}</option>
             </select>
           </div>
           {fakeCallDelayLeft !== null ? (
             <div className="flex items-center justify-between pt-1">
               <span className="text-sm font-mono tabular-nums text-violet-300">
-                Ringing in {fakeCallDelayLeft}s
+                {t('ringingIn', { seconds: fakeCallDelayLeft })}
               </span>
               <button
                 type="button"
@@ -755,10 +796,10 @@ export function SosModule({
             {(
               [
                 ['all', t('all')],
-                ['national', 'National'],
-                ['women', 'Women'],
-                ['medical', 'Medical'],
-                ['support', 'Support'],
+                ['national', t('filterNational')],
+                ['women', t('filterWomen')],
+                ['medical', t('filterMedical')],
+                ['support', t('filterSupport')],
               ] as const
             ).map(([key, label]) => (
               <button

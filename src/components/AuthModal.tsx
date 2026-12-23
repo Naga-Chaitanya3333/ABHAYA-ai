@@ -1,6 +1,7 @@
 import { CheckCircle2, Eye, EyeOff, Lock, Mail, X } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { RELATIONSHIPS } from '../data/indiaData';
 import {
   ALL_INDIA_STATE_NAMES,
@@ -26,6 +27,7 @@ interface AuthModalProps {
 
 export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthModalProps) {
   const { signInWithGoogle, loginWithEmail, registerWithEmail, requestPasswordReset } = useAuth();
+  const { t } = useLanguage();
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -70,11 +72,12 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     setNotice('');
 
     if (!isValidEmail(email)) {
-      setError('Please enter a valid email address.');
+      setError(t('authErrEmail'));
       return;
     }
 
@@ -82,9 +85,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
       setSubmitting(true);
       try {
         await requestPasswordReset(email);
-        setNotice(
-          'Password reset link sent. Check your inbox (and spam folder) to choose a new password.'
-        );
+        setNotice(t('authNoticeResetSent'));
       } catch (err) {
         setError(getFirebaseAuthErrorMessage(err));
       } finally {
@@ -95,7 +96,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
 
     if (mode === 'login') {
       if (password.length < 6) {
-        setError('Please enter your password (minimum 6 characters).');
+        setError(t('authErrPasswordMin'));
         return;
       }
       setSubmitting(true);
@@ -113,23 +114,23 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
 
     // Registration validation with strict Indian +91 check
     if (fullName.trim().length < 2) {
-      setError('Please enter your full name.');
+      setError(t('authErrFullName'));
       return;
     }
     if (!isValidIndianMobile(mobile, true)) {
-      setError('Please enter a valid 10-digit Indian mobile number (+91, starting with 6–9).');
+      setError(t('authErrMobile'));
       return;
     }
     if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+      setError(t('authErrPasswordLength'));
       return;
     }
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError(t('authErrPasswordMatch'));
       return;
     }
     if (city.trim().length < 2) {
-      setError('Please enter your city.');
+      setError(t('authErrCity'));
       return;
     }
     const cleanEcPhone = emergencyContactPhone.replace(/\+91\s*$/, '').trim();
@@ -137,9 +138,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
     if (cleanEcPhone) {
       const ecCheck = validateIndianPhone(emergencyContactPhone, { allowEmergency112: false });
       if (!ecCheck.valid) {
-        setError(
-          ecCheck.error || 'Please enter a valid Indian emergency contact phone number.'
-        );
+        setError(ecCheck.error || t('authErrMobile'));
         return;
       }
       normalizedEcPhone = ecCheck.normalized;
@@ -163,9 +162,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
       setConfirmPassword('');
       setRegisteredSuccess(true);
       setNotice(
-        verificationSent
-          ? 'Account created. We sent a verification link to your email — verify it to enable cloud sync across devices.'
-          : 'Account created. Verify your email address from the Settings page to enable cloud sync.'
+        verificationSent ? t('authNoticeCreatedSent') : t('authNoticeCreatedNoSend')
       );
       onSuccess?.();
     } catch (err) {
@@ -195,7 +192,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close sign in dialog"
+            aria-label={t('close')}
             className="absolute top-3 right-3 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#040B1A]/65 backdrop-blur-sm text-slate-200 hover:text-white hover:bg-[#040B1A]/90 border border-white/10 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -207,12 +204,13 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
           <AbhayaLogo size={42} />
           <div>
             <h2 className="text-xl font-semibold text-white leading-tight">
-              {mode === 'login' && 'Sign in to ABHAYA'}
-              {mode === 'register' && 'Create your ABHAYA account'}
-              {mode === 'forgot' && 'Reset your password'}
+              {mode === 'login' && t('authSignInTitle')}
+              {mode === 'register' && t('authRegisterTitle')}
+              {mode === 'forgot' && t('authForgotTitle')}
             </h2>
             <p className="text-xs text-slate-200 mt-0.5 font-medium tracking-wide">
-              Your Safety. Your Voice. <span className="text-red-400 font-semibold">Your Power.</span>
+              {t('taglinePart1')}{' '}
+              <span className="text-red-400 font-semibold">{t('taglinePart2')}</span>
             </p>
           </div>
         </div>
@@ -231,7 +229,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                 mode === 'login' ? 'bg-[#1C2742] text-white' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Sign in
+              {t('authTabSignIn')}
             </button>
             <button
               type="button"
@@ -247,7 +245,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              Register
+              {t('authTabRegister')}
             </button>
           </div>
         )}
@@ -272,7 +270,9 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
           {mode === 'register' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">Full name</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  {t('authFullName')}
+                </label>
                 <input
                   type="text"
                   required
@@ -285,7 +285,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Indian mobile (+91)
+                  {t('authMobileIndia')}
                 </label>
                 <input
                   type="tel"
@@ -301,7 +301,9 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Email address</label>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              {t('authEmail')}
+            </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -320,7 +322,9 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
           {mode !== 'forgot' && (
             <div className={mode === 'register' ? 'grid grid-cols-1 sm:grid-cols-2 gap-4' : ''}>
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                  {t('authPassword')}
+                </label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -329,14 +333,14 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder={t('authPasswordPlaceholder')}
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     className="w-full h-11 pl-10 pr-10 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-label={showPassword ? t('authHidePassword') : t('authShowPassword')}
                     className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-400 hover:text-white"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -347,7 +351,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
               {mode === 'register' && (
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Confirm password
+                    {t('authConfirmPassword')}
                   </label>
                   <input
                     type={showPassword ? 'text' : 'password'}
@@ -355,7 +359,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                     minLength={6}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter password"
+                    placeholder={t('authConfirmPasswordPlaceholder')}
                     autoComplete="new-password"
                     className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
                   />
@@ -369,7 +373,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    State / UT
+                    {t('authStateUt')}
                   </label>
                   <select
                     value={state}
@@ -384,7 +388,9 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">District</label>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    {t('authDistrict')}
+                  </label>
                   <select
                     value={district}
                     onChange={(e) => setDistrict(e.target.value)}
@@ -398,7 +404,9 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1.5">City</label>
+                  <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                    {t('authCity')}
+                  </label>
                   <input
                     type="text"
                     required
@@ -413,7 +421,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
 
               <div className="pt-3 border-t border-white/10">
                 <p className="text-xs font-medium text-slate-300 mb-3">
-                  Primary emergency contact (optional)
+                  {t('authPrimaryContactOptional')}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
@@ -421,7 +429,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                     maxLength={FIELD_LIMITS.contactName}
                     value={emergencyContactName}
                     onChange={(e) => setEmergencyContactName(e.target.value)}
-                    placeholder="Contact name"
+                    placeholder={t('authContactNamePlaceholder')}
                     className="w-full h-10 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
                   />
                   <input
@@ -459,7 +467,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                 }}
                 className="text-xs text-violet-300 hover:text-violet-200 underline-offset-4 hover:underline"
               >
-                Forgot password?
+                {t('authForgotLink')}
               </button>
             </div>
           )}
@@ -470,7 +478,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
               onClick={onClose}
               className="w-full min-h-[44px] rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors"
             >
-              Continue to ABHAYA 2.0
+              {t('authContinueToApp')}
             </button>
           ) : (
             <button
@@ -479,12 +487,12 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
               className="w-full min-h-[44px] rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-60 text-white text-sm font-medium transition-colors"
             >
               {submitting
-                ? 'Please wait...'
+                ? t('authPleaseWait')
                 : mode === 'login'
-                  ? 'Sign in'
+                  ? t('authTabSignIn')
                   : mode === 'register'
-                    ? 'Create account'
-                    : 'Send reset link'}
+                    ? t('createAccount')
+                    : t('authSendResetLink')}
             </button>
           )}
         </form>
@@ -499,13 +507,13 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
             }}
             className="w-full mt-4 min-h-[40px] text-xs text-slate-300 hover:text-white"
           >
-            Back to sign in
+            {t('authBackToSignIn')}
           </button>
         ) : (
           <>
             <div className="flex items-center gap-3 my-5">
               <div className="h-px flex-1 bg-white/10" />
-              <span className="text-xs text-slate-400">or continue with</span>
+              <span className="text-xs text-slate-400">{t('authOrContinueWith')}</span>
               <div className="h-px flex-1 bg-white/10" />
             </div>
 
@@ -533,14 +541,13 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
                   d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
                 />
               </svg>
-              <span>Continue with Google</span>
+              <span>{t('authContinueWithGoogle')}</span>
             </button>
           </>
         )}
 
         <p className="text-[11px] text-slate-400 text-center mt-5 leading-relaxed">
-          Emergency SOS, loud siren, fake call, and India helplines (112, 181, 1091) remain
-          accessible without signing in.
+          {t('authGuestNote')}
         </p>
         </div>
       </div>

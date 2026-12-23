@@ -95,7 +95,7 @@ export function DashboardView({
                 <span className="text-[11px] font-medium text-slate-300">
                   {isSignedIn
                     ? `${t('heroWelcomeBack')}${profile?.city ? ` · ${profile.city}, ${profile.state || 'India'}` : ''}`
-                    : 'India Personal Safety Network'}
+                    : t('indiaNetworkLabel')}
                 </span>
               </div>
             </div>
@@ -104,8 +104,8 @@ export function DashboardView({
                 `${t('heroReadyPrefix')} ${firstName}.`
               ) : (
                 <>
-                  Your Safety. Your Voice.{' '}
-                  <span className="text-red-500">Your Power.</span>
+                  {t('taglinePart1')}{' '}
+                  <span className="text-red-500">{t('taglinePart2')}</span>
                 </>
               )}
             </h1>
@@ -165,7 +165,7 @@ export function DashboardView({
               onClick={onOpenOnboarding}
               className="mt-3 text-xs text-violet-300 hover:text-violet-200 underline underline-offset-4"
             >
-              Personalize region & language
+              {t('personalizeRegionLang')}
             </button>
           </div>
         </div>
@@ -214,12 +214,12 @@ export function DashboardView({
               </p>
               <p className="text-xs text-slate-300 mt-0.5">
                 {activeCheckin.buddyContactName
-                  ? `Buddy: ${activeCheckin.buddyContactName}`
-                  : 'Personal timer'}
+                  ? `${t('buddyPrefix')}: ${activeCheckin.buddyContactName}`
+                  : t('personalTimer')}
                 {' · '}
                 {checkinSecondsLeft <= 0
-                  ? 'Please confirm you arrived safe or send an alert.'
-                  : `${formatDuration(checkinSecondsLeft)} remaining`}
+                  ? t('overduePrompt')
+                  : `${formatDuration(checkinSecondsLeft)} ${t('remainingSuffix')}`}
               </p>
             </div>
           </div>
@@ -250,7 +250,7 @@ export function DashboardView({
               {configuredCount} / 3
             </p>
             <p className="text-xs text-slate-400 mt-1">
-              {t('trustedContactsLabel')} · {configuredCount === 3 ? 'All slots set' : 'Primary slots'}
+              {t('trustedContactsLabel')} · {configuredCount === 3 ? t('allSlotsSet') : t('primarySlots')}
             </p>
           </div>
         </button>
@@ -266,7 +266,7 @@ export function DashboardView({
           </div>
           <div>
             <p className="text-lg font-display font-semibold text-white">
-              {activeShare ? 'Sharing live' : location ? t('gpsReady') : t('notShared')}
+              {activeShare ? t('sharingLive') : location ? t('gpsReady') : t('notShared')}
             </p>
             <p className="text-xs text-slate-400 mt-1 font-mono tabular-nums">
               {location ? `±${location.accuracy}m` : 'OpenStreetMap'}

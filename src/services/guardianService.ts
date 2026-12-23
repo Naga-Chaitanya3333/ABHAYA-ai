@@ -10,10 +10,18 @@ export type GuardianErrorCode =
   | 'unconfigured'
   | 'rate_limited'
   | 'auth_key'
+  | 'model_not_found'
   | 'timeout'
   | 'invalid_input'
   | 'invalid_response'
   | 'server_error';
+
+export type GuardianConnectionStatus =
+  | 'checking'
+  | 'online'
+  | 'offline'
+  | 'unconfigured'
+  | 'error';
 
 export class GuardianServiceError extends Error {
   readonly code: GuardianErrorCode;
@@ -26,30 +34,89 @@ export class GuardianServiceError extends Error {
 }
 
 export interface GuardianHealthStatus {
+  status: Exclude<GuardianConnectionStatus, 'checking'>;
   online: boolean;
   configured: boolean;
+  runtime?: string;
+  model?: string;
+  latencyMs?: number;
+  checkedAtMs: number;
+  errorCode?: GuardianErrorCode;
 }
 
 export async function checkGuardianHealth(): Promise<GuardianHealthStatus> {
+  const checkedAtMs = Date.now();
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return { online: false, configured: false };
+    return {
+      status: 'offline',
+      online: false,
+      configured: false,
+      checkedAtMs,
+      errorCode: 'offline',
+    };
   }
 
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
   try {
     const res = await fetch('/api/guardian/health', {
       method: 'GET',
       cache: 'no-store',
+      headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
+    const latencyMs = Math.max(
+      1,
+      Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
+    );
+    const contentType = res.headers.get('content-type') ?? '';
     if (!res.ok) {
-      return { online: true, configured: false };
+      return {
+        status: 'error',
+        online: true,
+        configured: false,
+        latencyMs,
+        checkedAtMs: Date.now(),
+        errorCode: res.status === 429 ? 'rate_limited' : 'server_error',
+      };
     }
-    const data = (await res.json()) as { configured?: unknown };
-    return { online: true, configured: Boolean(data.configured) };
-  } catch {
-    return { online: false, configured: false };
+    // Guard against SPA HTML fallback returning HTTP 200 instead of JSON API
+    if (!contentType.toLowerCase().includes('application/json')) {
+      return {
+        status: 'error',
+        online: true,
+        configured: false,
+        latencyMs,
+        checkedAtMs: Date.now(),
+        errorCode: 'invalid_response',
+      };
+    }
+    const data = (await res.json()) as {
+      configured?: unknown;
+      runtime?: unknown;
+      model?: unknown;
+    };
+    const configured = Boolean(data.configured);
+    return {
+      status: configured ? 'online' : 'unconfigured',
+      online: true,
+      configured,
+      runtime: typeof data.runtime === 'string' ? data.runtime : undefined,
+      model: typeof data.model === 'string' ? data.model : undefined,
+      latencyMs,
+      checkedAtMs: Date.now(),
+      errorCode: configured ? undefined : 'unconfigured',
+    };
+  } catch (err: unknown) {
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
+    return {
+      status: isTimeout ? 'error' : 'offline',
+      online: false,
+      configured: false,
+      checkedAtMs: Date.now(),
+      errorCode: isTimeout ? 'timeout' : 'offline',
+    };
   } finally {
     window.clearTimeout(timeoutId);
   }
@@ -112,7 +179,10 @@ export async function askGuardian(params: {
   try {
     const res = await fetch('/api/guardian', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
       body: JSON.stringify({
         message: trimmed.slice(0, 1500),
         languageCode: params.languageCode,
@@ -122,11 +192,14 @@ export async function askGuardian(params: {
       signal: controller.signal,
     });
 
+    const contentType = res.headers.get('content-type') ?? '';
     let body: unknown = null;
-    try {
-      body = await res.json();
-    } catch {
-      body = null;
+    if (contentType.toLowerCase().includes('application/json')) {
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
     }
 
     if (!res.ok) {
@@ -140,6 +213,7 @@ export async function askGuardian(params: {
         code === 'unconfigured' ||
         code === 'rate_limited' ||
         code === 'auth_key' ||
+        code === 'model_not_found' ||
         code === 'timeout' ||
         code === 'invalid_input' ||
         code === 'invalid_response'

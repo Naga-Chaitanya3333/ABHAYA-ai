@@ -1,9 +1,11 @@
 import { ChevronDown, Phone } from 'lucide-react';
 import { useState } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 import { INDIA_HELPLINES, SAFETY_TIPS } from '../data/indiaData';
 import { toTelHref } from '../utils/validation';
 
 export function SafetyTipsView() {
+  const { t } = useLanguage();
   const [filter, setFilter] = useState<'all' | 'commute' | 'travel' | 'legal' | 'digital' | 'elder'>('all');
   const [openId, setOpenId] = useState<string>(SAFETY_TIPS[0].id);
 
@@ -15,23 +17,22 @@ export function SafetyTipsView() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold text-white">
-            Safety tips and legal rights
+            {t('safetyTitle')}
           </h1>
           <p className="text-sm text-slate-400 mt-1.5 max-w-2xl">
-            Practical preparedness guides and core legal protections for women, students, families,
-            and senior citizens in India.
+            {t('safetySubtitle')}
           </p>
         </div>
 
         <div className="flex items-center gap-1 p-1 rounded-lg bg-[#111A2E] border border-white/10 overflow-x-auto">
           {(
             [
-              ['all', 'All'],
-              ['commute', 'Commute'],
-              ['travel', 'Travel'],
-              ['legal', 'Legal'],
-              ['digital', 'Digital'],
-              ['elder', 'Elders'],
+              ['all', t('all')],
+              ['commute', t('safetyCatCommute')],
+              ['travel', t('safetyCatTravel')],
+              ['legal', t('safetyCatLegal')],
+              ['digital', t('safetyCatDigital')],
+              ['elder', t('safetyCatElders')],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -85,7 +86,7 @@ export function SafetyTipsView() {
         </div>
 
         <aside className="lg:col-span-4 abhaya-surface rounded-2xl p-6 space-y-4">
-          <h3 className="text-base font-semibold text-white">Key India helplines</h3>
+          <h3 className="text-base font-semibold text-white">{t('safetyKeyHelplines')}</h3>
           <div className="divide-y divide-white/8">
             {INDIA_HELPLINES.slice(0, 6).map((line) => (
               <div key={line.id} className="py-3 flex items-center justify-between gap-3">

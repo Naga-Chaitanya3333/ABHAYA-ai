@@ -248,12 +248,34 @@ function sanitizeContextSummary(raw: unknown): string {
 
 function extractOutputText(data: unknown): string {
   if (!data || typeof data !== 'object') return '';
-  const obj = data as { output_text?: unknown; outputs?: unknown[] };
+  const obj = data as { output_text?: unknown; outputs?: unknown[]; steps?: unknown[] };
   if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
     return obj.output_text.trim();
   }
+  const chunks: string[] = [];
+  if (Array.isArray(obj.steps)) {
+    for (const step of obj.steps) {
+      if (!step || typeof step !== 'object') continue;
+      const s = step as { type?: unknown; content?: unknown; text?: unknown };
+      if (s.type && s.type !== 'model_output') continue;
+      if (typeof s.text === 'string') {
+        chunks.push(s.text);
+      } else if (Array.isArray(s.content)) {
+        for (const part of s.content) {
+          if (
+            part &&
+            typeof part === 'object' &&
+            (part as { type?: unknown }).type !== 'thought' &&
+            typeof (part as { text?: unknown }).text === 'string'
+          ) {
+            chunks.push((part as { text: string }).text);
+          }
+        }
+      }
+    }
+    if (chunks.length > 0) return chunks.join('').trim();
+  }
   if (Array.isArray(obj.outputs)) {
-    const chunks: string[] = [];
     for (const item of obj.outputs) {
       if (!item || typeof item !== 'object') continue;
       const rec = item as { text?: unknown; content?: unknown };
@@ -380,6 +402,7 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
       headers: {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
+        'User-Agent': 'aistudio-build',
       },
       signal: upstreamController.signal,
       body: JSON.stringify({
@@ -399,6 +422,12 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
     });
 
     if (!upstream.ok) {
+      let upstreamErrText = '';
+      try {
+        upstreamErrText = (await upstream.text()).slice(0, 400);
+      } catch {
+        upstreamErrText = '';
+      }
       if (upstream.status === 429) {
         return jsonResponse(
           {
@@ -409,12 +438,26 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
           429
         );
       }
-      if (upstream.status === 401 || upstream.status === 403) {
+      if (
+        upstream.status === 401 ||
+        upstream.status === 403 ||
+        /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(upstreamErrText)
+      ) {
         return jsonResponse(
           {
             code: 'auth_key',
             error:
               'AI Guardian credentials need review in Cloudflare Variables and Secrets. Emergency SOS and 112 remain fully available.',
+          },
+          503
+        );
+      }
+      if (upstream.status === 404 || /NOT_FOUND|model.*not found/i.test(upstreamErrText)) {
+        return jsonResponse(
+          {
+            code: 'model_not_found',
+            error:
+              'The configured AI model is unavailable right now. Emergency SOS and 112 remain fully available.',
           },
           503
         );
@@ -562,8 +605,11 @@ export default {
         const configured = Boolean(env.GEMINI_API_KEY?.trim());
         return jsonResponse(
           {
+            ok: true,
             configured,
             service: 'ABHAYA AI Guardian',
+            model: MODEL_NAME,
+            runtime: 'cloudflare-worker',
           },
           200
         );

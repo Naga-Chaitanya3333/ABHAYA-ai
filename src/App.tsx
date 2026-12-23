@@ -53,14 +53,14 @@ const SosModule = lazy(() =>
   import('./components/SosModule').then((m) => ({ default: m.SosModule }))
 );
 
-function ViewLoadingFallback() {
+function ViewLoadingFallback({ label }: { label: string }) {
   return (
     <div
       role="status"
       aria-live="polite"
       className="min-h-[260px] flex items-center justify-center rounded-2xl abhaya-surface p-8 text-sm text-slate-400"
     >
-      Loading…
+      {label}
     </div>
   );
 }
@@ -217,6 +217,7 @@ export default function App() {
   >(null);
   const [fakeCallDelayLeft, setFakeCallDelayLeft] = useState<number | null>(null);
   const pendingFakeCallRef = useRef<(typeof FAKE_CALL_PRESETS)[number] | null>(null);
+  const isActivatingSosRef = useRef(false);
 
   const tracker = useLocationTracker();
 
@@ -237,14 +238,18 @@ export default function App() {
 
   const [checkinSecondsLeft, setCheckinSecondsLeft] = useState<number>(0);
 
-  // Apply cloud preferredLanguage on profile load if set
+  // Apply cloud preferredLanguage on profile load if set; reset tracker on sign-out so re-login re-applies cleanly
   const appliedLangRef = useRef<string>('');
   useEffect(() => {
+    if (!user) {
+      appliedLangRef.current = '';
+      return;
+    }
     if (profile?.preferredLanguage && profile.preferredLanguage !== appliedLangRef.current) {
       appliedLangRef.current = profile.preferredLanguage;
       setLanguage(profile.preferredLanguage);
     }
-  }, [profile?.preferredLanguage, setLanguage]);
+  }, [user, profile?.preferredLanguage, setLanguage]);
 
   // Reset scroll position when switching views so users always land at the top (especially on mobile)
   useEffect(() => {
@@ -473,80 +478,87 @@ export default function App() {
 
   const activateSos = useCallback(
     async (triggerMethod: 'button' | 'checkin_overdue' | 'quick_action' = 'button') => {
-      safetyAudio.playCountdownBeep(true);
-      safetyAudio.vibrate([400, 200, 400, 200, 600]);
-      setSection('sos');
+      if (isActivatingSosRef.current || activeSos) return;
+      isActivatingSosRef.current = true;
+      try {
+        safetyAudio.playCountdownBeep(true);
+        safetyAudio.vibrate([400, 200, 400, 200, 600]);
+        setSection('sos');
 
-      if (effectiveProfile.autoSirenOnSos) {
-        const started = safetyAudio.startSiren();
-        if (started) setSirenActive(true);
-      }
-
-      const freshLoc = effectiveProfile.shareLocationInSos
-        ? await tracker.requestOnce()
-        : null;
-      if (effectiveProfile.shareLocationInSos) {
-        tracker.startWatching();
-      }
-
-      // Honest count: browser SOS activation never delivers carrier SMS or calls automatically.
-      const contactsNotifiedCount = 0;
-      const lat = freshLoc?.latitude ?? tracker.location?.latitude ?? tracker.lastKnownLocation?.latitude;
-      const lng = freshLoc?.longitude ?? tracker.location?.longitude ?? tracker.lastKnownLocation?.longitude;
-      const acc = freshLoc?.accuracy ?? tracker.location?.accuracy ?? tracker.lastKnownLocation?.accuracy;
-
-      const updatedMsg = (() => {
-        if (typeof lat === 'number' && typeof lng === 'number') {
-          return `${t('sosAlertHeader')} ${effectiveProfile.fullName || 'ABHAYA User'}. ${t('sosLocationLine')}: ${formatMapsUrl(lat, lng)}${addressNote.trim() ? ` · ${addressNote.trim()}` : ''}`.slice(0, 980);
+        if (effectiveProfile.autoSirenOnSos) {
+          const started = safetyAudio.startSiren();
+          if (started) setSirenActive(true);
         }
-        return alertMessage;
-      })();
 
-      if (canCloudSync && uid) {
-        try {
-          const created = await createSosAlert(uid, {
-            triggerMethod,
-            latitude: lat,
-            longitude: lng,
-            accuracy: acc,
-            addressNote: addressNote.trim() || 'Emergency SOS activated',
-            messageSent: updatedMsg,
-            contactsNotifiedCount,
-          });
-          setSosAlerts((prev) => [created, ...prev]);
-          await recordActivity(
-            'sos',
-            'Emergency SOS activated',
-            addressNote.trim() || 'SOS alert opened on this device. Contact alerts require your tap.'
-          );
-          return;
-        } catch {
-          // fallback locally
+        const freshLoc = effectiveProfile.shareLocationInSos
+          ? await tracker.requestOnce()
+          : null;
+        if (effectiveProfile.shareLocationInSos) {
+          tracker.startWatching();
         }
-      }
 
-      const localAlert: SosAlertRecord = {
-        id: safeId('sos'),
-        ownerId: uid ?? 'local',
-        status: 'active',
-        triggerMethod,
-        latitude: lat,
-        longitude: lng,
-        accuracy: acc,
-        addressNote: addressNote.trim() || 'Emergency SOS activated',
-        messageSent: updatedMsg,
-        contactsNotifiedCount,
-        resolutionNote: '',
-        createdAtMs: Date.now(),
-      };
-      setSosAlerts((prev) => [localAlert, ...prev]);
-      await recordActivity(
-        'sos',
-        'Emergency SOS activated',
-        addressNote.trim() || 'Emergency alert active on this device.'
-      );
+        // Honest count: browser SOS activation never delivers carrier SMS or calls automatically.
+        const contactsNotifiedCount = 0;
+        const lat = freshLoc?.latitude ?? tracker.location?.latitude ?? tracker.lastKnownLocation?.latitude;
+        const lng = freshLoc?.longitude ?? tracker.location?.longitude ?? tracker.lastKnownLocation?.longitude;
+        const acc = freshLoc?.accuracy ?? tracker.location?.accuracy ?? tracker.lastKnownLocation?.accuracy;
+
+        const updatedMsg = (() => {
+          if (typeof lat === 'number' && typeof lng === 'number') {
+            return `${t('sosAlertHeader')} ${effectiveProfile.fullName || 'ABHAYA User'}. ${t('sosLocationLine')}: ${formatMapsUrl(lat, lng)}${addressNote.trim() ? ` · ${addressNote.trim()}` : ''}`.slice(0, 980);
+          }
+          return alertMessage;
+        })();
+
+        if (canCloudSync && uid) {
+          try {
+            const created = await createSosAlert(uid, {
+              triggerMethod,
+              latitude: lat,
+              longitude: lng,
+              accuracy: acc,
+              addressNote: addressNote.trim() || 'Emergency SOS activated',
+              messageSent: updatedMsg,
+              contactsNotifiedCount,
+            });
+            setSosAlerts((prev) => [created, ...prev]);
+            await recordActivity(
+              'sos',
+              'Emergency SOS activated',
+              addressNote.trim() || 'SOS alert opened on this device. Contact alerts require your tap.'
+            );
+            return;
+          } catch {
+            // fallback locally
+          }
+        }
+
+        const localAlert: SosAlertRecord = {
+          id: safeId('sos'),
+          ownerId: uid ?? 'local',
+          status: 'active',
+          triggerMethod,
+          latitude: lat,
+          longitude: lng,
+          accuracy: acc,
+          addressNote: addressNote.trim() || 'Emergency SOS activated',
+          messageSent: updatedMsg,
+          contactsNotifiedCount,
+          resolutionNote: '',
+          createdAtMs: Date.now(),
+        };
+        setSosAlerts((prev) => [localAlert, ...prev]);
+        await recordActivity(
+          'sos',
+          'Emergency SOS activated',
+          addressNote.trim() || 'Emergency alert active on this device.'
+        );
+      } finally {
+        isActivatingSosRef.current = false;
+      }
     },
     [
+      activeSos,
       addressNote,
       alertMessage,
       canCloudSync,
@@ -683,7 +695,7 @@ export default function App() {
 
   const handleStartSosTrigger = () => {
     setSection('sos');
-    if (activeSos) return;
+    if (activeSos || countdown !== null || isActivatingSosRef.current) return;
     const secs = effectiveProfile.sosCountdownSeconds;
     if (secs <= 0) {
       void activateSos('button');
@@ -1113,7 +1125,9 @@ export default function App() {
           aria-modal="true"
           aria-label="Emergency screen strobe active"
         >
-          <h2 className="text-4xl font-display font-bold mb-6 text-center">EMERGENCY HELP</h2>
+          <h2 className="text-4xl font-display font-bold mb-6 text-center">
+            {t('strobeBanner')}
+          </h2>
           <button
             type="button"
             onClick={() => setStrobeActive(false)}
@@ -1238,7 +1252,7 @@ export default function App() {
               onClick={() => setSyncWarning('')}
               className="text-xs font-medium text-amber-200 hover:text-white underline whitespace-nowrap self-start sm:self-auto"
             >
-              Dismiss
+              {t('dismiss')}
             </button>
           </div>
         )}
@@ -1249,8 +1263,10 @@ export default function App() {
             className="mb-6 rounded-xl bg-violet-950/60 border border-violet-400/55 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <p className="text-sm font-medium text-white">
-              Location share check-in reminder ({activeShare.reminderMinutes} min): Are you safe on your way to{' '}
-              {activeShare.destinationName || activeShare.label}?
+              {t('shareReminderText', {
+                minutes: activeShare.reminderMinutes,
+                dest: activeShare.destinationName || activeShare.label,
+              })}
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <button
@@ -1310,7 +1326,7 @@ export default function App() {
           />
         )}
 
-        <Suspense fallback={<ViewLoadingFallback />}>
+        <Suspense fallback={<ViewLoadingFallback label={t('loadingText')} />}>
           {section === 'guardian' && (
             <GuardianView
               profile={effectiveProfile}
@@ -1340,6 +1356,7 @@ export default function App() {
               location={tracker.location ?? tracker.lastKnownLocation}
               isLastKnownLocation={!tracker.location && Boolean(tracker.lastKnownLocation)}
               locationStatus={tracker.status}
+              locationError={tracker.errorMessage}
               contacts={contacts}
               alertMessage={alertMessage}
               addressNote={addressNote}

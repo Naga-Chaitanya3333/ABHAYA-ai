@@ -1,4 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { getLanguageMeta, type LanguageCode } from '../i18n/languages';
+import { translate } from '../i18n/translations';
 
 interface Props {
   children: ReactNode;
@@ -7,6 +9,15 @@ interface Props {
 interface State {
   hasError: boolean;
   message: string;
+}
+
+function getSavedLanguage(): LanguageCode {
+  try {
+    const saved = localStorage.getItem('abhaya2_preferred_language');
+    return getLanguageMeta(saved || 'en').code;
+  } catch {
+    return 'en';
+  }
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -43,10 +54,13 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public render(): ReactNode {
     if (this.state.hasError) {
+      const lang = getSavedLanguage();
       return (
         <div className="min-h-screen bg-[#0B1120] text-[#F1F5F9] flex items-center justify-center p-6">
           <div className="abhaya-panel max-w-md w-full rounded-2xl p-8 text-center">
-            <h1 className="text-2xl font-semibold text-white mb-3">Something went wrong</h1>
+            <h1 className="text-2xl font-semibold text-white mb-3">
+              {translate(lang, 'errorBoundaryTitle')}
+            </h1>
             <p className="text-sm text-slate-300 leading-relaxed mb-6">{this.state.message}</p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">
               <button
@@ -54,13 +68,13 @@ export class ErrorBoundary extends Component<Props, State> {
                 onClick={this.handleReload}
                 className="px-5 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-colors"
               >
-                Reload application
+                {translate(lang, 'errorBoundaryReload')}
               </button>
               <a
                 href="tel:112"
                 className="px-5 py-2.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-medium transition-colors"
               >
-                Call 112 Emergency
+                {translate(lang, 'errorBoundaryCall112')}
               </a>
             </div>
           </div>

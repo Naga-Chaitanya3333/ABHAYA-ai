@@ -1,7 +1,9 @@
 import { WifiOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 
 export function OfflineIndicator() {
+  const { t } = useLanguage();
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -28,13 +30,13 @@ export function OfflineIndicator() {
     >
       <div className="flex items-center gap-2">
         <WifiOff className="w-4 h-4 text-amber-300 shrink-0" />
-        <span>Offline — login and cloud sync need internet.</span>
+        <span>{t('offlineBannerText')}</span>
       </div>
       <a
         href="tel:112"
         className="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white font-semibold whitespace-nowrap shrink-0"
       >
-        Call 112
+        {t('call112')}
       </a>
     </div>
   );

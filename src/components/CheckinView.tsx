@@ -6,6 +6,8 @@ import {
   Square,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import eveningWalkImg from '../assets/images/haven_evening_walk_1797961084439.jpg';
+import { useLanguage } from '../context/LanguageContext';
 import { CHECKLIST_ITEMS } from '../data/indiaData';
 import type { EmergencyContact, SafetyCheckinRecord, TransportMode } from '../types/safety';
 import { isEmergencyServiceContact } from '../utils/contactSlots';
@@ -15,8 +17,6 @@ import {
   formatFirestoreErrorForUser,
   toSmsHref,
 } from '../utils/validation';
-
-const EVENING_WALK_IMG = '/src/assets/images/haven_evening_walk_1797961084439.jpg';
 
 interface CheckinViewProps {
   activeCheckin: SafetyCheckinRecord | null;
@@ -50,6 +50,7 @@ export function CheckinView({
   onFinalizeCheckin,
   onEscalateToSos,
 }: CheckinViewProps) {
+  const { t } = useLanguage();
   const [destination, setDestination] = useState('');
   const [transportMode, setTransportMode] = useState<TransportMode>('cab');
   const [durationMinutes, setDurationMinutes] = useState(defaultDurationMinutes || 30);
@@ -63,7 +64,7 @@ export function CheckinView({
     e.preventDefault();
     setError('');
     if (destination.trim().length < 2) {
-      setError('Please enter your destination or route.');
+      setError(t('checkinErrDestination'));
       return;
     }
     const buddy = buddyOptions.find((c) => c.id === selectedContactId);
@@ -102,11 +103,9 @@ export function CheckinView({
   return (
     <div className="space-y-8">
       <div className="border-b border-white/10 pb-5">
-        <h1 className="text-2xl sm:text-3xl font-semibold text-white">Safe check-in timer</h1>
+        <h1 className="text-2xl sm:text-3xl font-semibold text-white">{t('checkinTitle')}</h1>
         <p className="text-sm text-slate-400 mt-1.5 max-w-2xl">
-          Set an arrival timer before walking alone, taking a cab, or commuting late. If you do
-          not mark yourself safe before time runs out, ABHAYA switches to an overdue alert with
-          one-tap SOS escalation.
+          {t('checkinSubtitle')}
         </p>
       </div>
 
@@ -147,7 +146,7 @@ export function CheckinView({
                   {isOverdue ? '00:00' : formatDuration(secondsLeft)}
                 </span>
                 <span className="text-xs text-slate-300 mt-1">
-                  {isOverdue ? 'Overdue' : 'Remaining'}
+                  {isOverdue ? t('overdue') : t('checkinRemaining')}
                 </span>
               </div>
             </div>
@@ -156,7 +155,10 @@ export function CheckinView({
           <div className="lg:col-span-7 space-y-5">
             <div>
               <p className="text-xs text-violet-300 font-medium capitalize">
-                {activeCheckin.transportMode} · {activeCheckin.durationMinutes} min trip
+                {t('checkinTripLabel', {
+                  mode: activeCheckin.transportMode,
+                  minutes: activeCheckin.durationMinutes,
+                })}
               </p>
               <h2 className="text-2xl font-semibold text-white mt-1">
                 {activeCheckin.destination}
@@ -165,7 +167,7 @@ export function CheckinView({
                 <p className="text-sm text-slate-300 mt-2">
                   {[
                     activeCheckin.buddyContactName
-                      ? `Buddy: ${activeCheckin.buddyContactName}`
+                      ? `${t('buddyPrefix')}: ${activeCheckin.buddyContactName}`
                       : '',
                     activeCheckin.notes,
                   ]
@@ -181,7 +183,7 @@ export function CheckinView({
                 onClick={() => void onFinalizeCheckin('safe', 'Arrived safely')}
                 className="min-h-[46px] px-6 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition-colors"
               >
-                I arrived safe
+                {t('checkinArrivedSafeBtn')}
               </button>
               <button
                 type="button"
@@ -189,7 +191,7 @@ export function CheckinView({
                 className="min-h-[46px] px-5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-sm font-medium inline-flex items-center gap-1.5 transition-colors"
               >
                 <Clock className="w-4 h-4" />
-                <span>Extend +5 min</span>
+                <span>{t('checkinExtendBtn')}</span>
               </button>
               <button
                 type="button"
@@ -200,7 +202,7 @@ export function CheckinView({
                 className="min-h-[46px] px-5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
               >
                 <ShieldAlert className="w-4 h-4" />
-                <span>Trigger SOS</span>
+                <span>{t('triggerSos')}</span>
               </button>
               {activeCheckin.buddyContactPhone && (
                 <a
@@ -208,7 +210,7 @@ export function CheckinView({
                   className="min-h-[46px] px-4 rounded-lg bg-white/8 hover:bg-white/12 text-slate-200 text-sm font-medium inline-flex items-center gap-2 transition-colors"
                 >
                   <MessageSquare className="w-4 h-4" />
-                  <span>Text buddy</span>
+                  <span>{t('checkinTextBuddy')}</span>
                 </a>
               )}
             </div>
@@ -218,7 +220,7 @@ export function CheckinView({
               onClick={() => void onFinalizeCheckin('cancelled', 'Cancelled by user')}
               className="text-xs text-slate-400 hover:text-slate-200 underline underline-offset-4"
             >
-              Cancel check-in timer
+              {t('checkinCancelTimer')}
             </button>
           </div>
         </section>
@@ -228,7 +230,7 @@ export function CheckinView({
             onSubmit={handleSubmit}
             className="lg:col-span-7 abhaya-panel rounded-2xl p-6 sm:p-8 space-y-5"
           >
-            <h2 className="text-lg font-semibold text-white">Start a new check-in</h2>
+            <h2 className="text-lg font-semibold text-white">{t('checkinStartNew')}</h2>
             {error && (
               <div className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-2.5 text-sm text-red-200">
                 {error}
@@ -237,7 +239,7 @@ export function CheckinView({
 
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Destination or route
+                {t('checkinDestinationLabel')}
               </label>
               <input
                 type="text"
@@ -245,7 +247,7 @@ export function CheckinView({
                 maxLength={FIELD_LIMITS.destination}
                 value={destination}
                 onChange={(e) => setDestination(e.target.value)}
-                placeholder="e.g., Home from Indiranagar Metro"
+                placeholder={t('checkinDestinationPlaceholder')}
                 className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
               />
             </div>
@@ -253,30 +255,30 @@ export function CheckinView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Travel mode
+                  {t('checkinTravelMode')}
                 </label>
                 <select
                   value={transportMode}
                   onChange={(e) => setTransportMode(e.target.value as TransportMode)}
                   className="w-full h-11 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
                 >
-                  <option value="cab">Cab / Auto-rickshaw</option>
-                  <option value="walking">Walking</option>
-                  <option value="transit">Metro / Bus / Train</option>
-                  <option value="driving">Driving / Two-wheeler</option>
-                  <option value="other">Other</option>
+                  <option value="cab">{t('checkinModeCab')}</option>
+                  <option value="walking">{t('checkinModeWalking')}</option>
+                  <option value="transit">{t('checkinModeTransit')}</option>
+                  <option value="driving">{t('checkinModeDriving')}</option>
+                  <option value="other">{t('checkinModeOther')}</option>
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Buddy contact (optional)
+                  {t('checkinBuddyLabel')}
                 </label>
                 <select
                   value={selectedContactId}
                   onChange={(e) => setSelectedContactId(e.target.value)}
                   className="w-full h-11 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
                 >
-                  <option value="">No buddy selected</option>
+                  <option value="">{t('checkinNoBuddy')}</option>
                   {buddyOptions.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.relationship})
@@ -288,7 +290,7 @@ export function CheckinView({
 
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-2">
-                Expected duration (minutes)
+                {t('checkinDurationLabel')}
               </label>
               <div className="flex flex-wrap gap-2">
                 {[5, 15, 30, 45, 60, 90].map((mins) => (
@@ -310,14 +312,14 @@ export function CheckinView({
 
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Trip note (vehicle number, platform, etc.)
+                {t('checkinTripNoteLabel')}
               </label>
               <input
                 type="text"
                 maxLength={FIELD_LIMITS.checkinNotes}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="e.g., White sedan MH-02-XY-4410"
+                placeholder={t('checkinTripNotePlaceholder')}
                 className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
               />
             </div>
@@ -327,14 +329,16 @@ export function CheckinView({
               disabled={submitting}
               className="min-h-[46px] px-6 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold transition-colors disabled:opacity-60"
             >
-              {submitting ? 'Starting...' : `Start ${durationMinutes}-minute check-in`}
+              {submitting
+                ? t('checkinStarting')
+                : t('checkinStartBtn', { minutes: durationMinutes })}
             </button>
           </form>
 
           <div className="lg:col-span-5 abhaya-surface rounded-2xl overflow-hidden flex flex-col">
             <div className="h-48 relative">
               <img
-                src={EVENING_WALK_IMG}
+                src={eveningWalkImg}
                 alt="Brightly lit commuter station plaza at twilight"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
@@ -344,7 +348,7 @@ export function CheckinView({
               />
             </div>
             <div className="p-6 flex-1 space-y-4">
-              <h3 className="text-base font-semibold text-white">Pre-trip safety checklist</h3>
+              <h3 className="text-base font-semibold text-white">{t('checkinChecklistTitle')}</h3>
               <div className="space-y-2.5">
                 {CHECKLIST_ITEMS.map((item) => {
                   const checked = checkedItems.includes(item.id);

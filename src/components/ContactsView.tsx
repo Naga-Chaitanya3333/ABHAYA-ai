@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 import { RELATIONSHIPS } from '../data/indiaData';
 import type {
   EmergencyContact,
@@ -91,10 +92,23 @@ export function ContactsView({
   onOpenAuth,
   defaultShareText,
 }: ContactsViewProps) {
+  const { t } = useLanguage();
   const { slotMap, secondaryContacts, configuredCount } = useMemo(
     () => resolvePrimaryContactSlots(contacts),
     [contacts]
   );
+  const getSlotTitle = (slot: EmergencyContactSlot) =>
+    slot === 1
+      ? t('contactsSlot1Title')
+      : slot === 2
+        ? t('contactsSlot2Title')
+        : t('contactsSlot3Title');
+  const getSlotSubtitle = (slot: EmergencyContactSlot) =>
+    slot === 1
+      ? t('contactsSlot1Sub')
+      : slot === 2
+        ? t('contactsSlot2Sub')
+        : t('contactsSlot3Sub');
 
   // Add/Edit Form state
   const [formSlot, setFormSlot] = useState<EmergencyContactSlot | null>(null);
@@ -207,7 +221,7 @@ export function ContactsView({
       const payload = buildEmergency112Payload();
       const targetEditId = !isQuickAction && !editingSecondary ? editingId ?? slotMap[3]?.id : slotMap[3]?.id;
       await onSaveContact(payload, targetEditId);
-      setStatusNotice('Primary Contact 3 set to official India Emergency Helpline 112.');
+      setStatusNotice(t('contactsNotice112Saved'));
       if (!isQuickAction) closeForm();
     } catch (err) {
       const msg = formatFirestoreErrorForUser(err, 'Unable to save India Emergency Helpline 112.');
@@ -241,22 +255,22 @@ export function ContactsView({
     const trimmedName = name.trim();
     const nextFieldErrors: { name?: string; phone?: string; email?: string } = {};
     if (trimmedName.length < 2) {
-      nextFieldErrors.name = 'Enter a name with at least 2 characters.';
+      nextFieldErrors.name = t('contactsErrNameShort');
     }
 
     const phoneResult = validateIndianPhone(phone, { allowEmergency112: false });
     if (!phoneResult.valid) {
-      nextFieldErrors.phone = phoneResult.error || 'Enter a valid Indian phone number.';
+      nextFieldErrors.phone = phoneResult.error || t('authErrMobile');
     }
 
     if (!isValidEmail(email, false)) {
-      nextFieldErrors.email = 'Enter a valid email address or leave this blank.';
+      nextFieldErrors.email = t('contactsErrEmailInvalid');
     }
 
     if (nextFieldErrors.name || nextFieldErrors.phone || nextFieldErrors.email) {
       setFieldErrors(nextFieldErrors);
       setError(
-        nextFieldErrors.phone || nextFieldErrors.name || nextFieldErrors.email || 'Please review the highlighted fields.'
+        nextFieldErrors.phone || nextFieldErrors.name || nextFieldErrors.email || t('authErrEmail')
       );
       return;
     }
@@ -270,7 +284,7 @@ export function ContactsView({
         return getIndianPhoneComparisonKey(existing.phone) === incomingKey;
       });
       if (duplicateSlot) {
-        const dupMsg = `This phone number is already assigned to Primary Contact ${duplicateSlot}. Choose a different trusted contact.`;
+        const dupMsg = t('contactsErrDuplicate', { slot: duplicateSlot });
         setFieldErrors({ phone: dupMsg });
         setError(dupMsg);
         return;
@@ -294,7 +308,7 @@ export function ContactsView({
           },
           editingId
         );
-        setStatusNotice(`Saved contact "${trimmedName}" updated.`);
+        setStatusNotice(t('contactsNoticeUpdated', { name: trimmedName }));
       } else {
         const targetEditId = editingId ?? slotMap[formSlot]?.id;
         await onSaveContact(
@@ -311,7 +325,7 @@ export function ContactsView({
           },
           targetEditId
         );
-        setStatusNotice(`Primary Contact ${formSlot} (${trimmedName}) saved.`);
+        setStatusNotice(t('contactsNoticeSaved', { slot: formSlot, name: trimmedName }));
       }
       closeForm();
     } catch (err) {
@@ -328,7 +342,7 @@ export function ContactsView({
     try {
       await onDeleteContact(id);
       setConfirmDeleteId(null);
-      setStatusNotice(`${label} removed.`);
+      setStatusNotice(t('contactsNoticeRemoved', { name: label }));
       if (editingId === id) closeForm();
     } catch (err) {
       setActionError(formatFirestoreErrorForUser(err, 'Unable to remove contact. Please try again.'));
@@ -352,16 +366,14 @@ export function ContactsView({
         return getIndianPhoneComparisonKey(existing.phone) === candidateKey;
       });
       if (duplicateSlot) {
-        setActionError(
-          `This phone number is already assigned to Primary Contact ${duplicateSlot}. Edit or remove the duplicate first.`
-        );
+        setActionError(t('contactsErrDuplicate', { slot: duplicateSlot }));
         return;
       }
     }
     setAssigningId(contact.id);
     try {
       await onAssignToSlot(contact.id, targetSlot);
-      setStatusNotice(`${contact.name} assigned to Primary Contact ${targetSlot}.`);
+      setStatusNotice(t('contactsNoticeMoved', { name: contact.name, slot: targetSlot }));
     } catch (err) {
       setActionError(formatFirestoreErrorForUser(err, 'Unable to assign contact to slot. Please try again.'));
     } finally {
@@ -430,16 +442,13 @@ export function ContactsView({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl sm:text-3xl font-semibold text-white">Trusted contacts</h1>
+            <h1 className="text-2xl sm:text-3xl font-semibold text-white">{t('contactsTitle')}</h1>
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white/8 border border-white/12 text-xs font-mono tabular-nums text-slate-200">
-              {configuredCount} / 3 configured
+              {t('contactsConfiguredCount', { count: configuredCount })}
             </span>
           </div>
           <p className="text-sm text-slate-400 max-w-2xl leading-relaxed">
-            Configure exactly <strong className="text-slate-200 font-medium">3 Primary Emergency Contacts</strong>.
-            Slots 1 and 2 are for trusted family members or friends. Slot 3 lets you choose either
-            the official <strong className="text-red-300 font-medium">India Emergency Helpline 112</strong> or
-            a third trusted person.
+            {t('contactsSubtitle')}
           </p>
         </div>
 
@@ -458,17 +467,17 @@ export function ContactsView({
           )}
           <div className="leading-snug">
             {cloudProtected ? (
-              <span>Saved privately to your account (owner-only access)</span>
+              <span>{t('contactsCloudSaved')}</span>
             ) : (
               <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span>Saved on this device only</span>
+                <span>{t('contactsDeviceOnly')}</span>
                 {onOpenAuth && !isSignedIn && (
                   <button
                     type="button"
                     onClick={onOpenAuth}
                     className="text-violet-300 hover:text-violet-200 underline underline-offset-4 font-medium"
                   >
-                    Sign in to sync securely
+                    {t('contactsSignInSync')}
                   </button>
                 )}
               </span>
@@ -491,7 +500,7 @@ export function ContactsView({
               className="min-h-[38px] px-3.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-50 text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-auto"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Retry</span>
+              <span>{t('retry')}</span>
             </button>
           )}
         </div>
@@ -537,15 +546,11 @@ export function ContactsView({
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-slate-400">
         <div className="inline-flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-violet-400" aria-hidden="true" />
-          <span>
-            <strong className="text-slate-200 font-medium">Trusted Person</strong> — personal family member, friend, or guardian
-          </span>
+          <span>{t('contactsLegendTrusted')}</span>
         </div>
         <div className="inline-flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-red-500" aria-hidden="true" />
-          <span>
-            <strong className="text-red-200 font-medium">Official Emergency Service</strong> — India ERSS 112 (never dialed automatically)
-          </span>
+          <span>{t('contactsLegendOfficial')}</span>
         </div>
       </div>
 
@@ -603,9 +608,9 @@ export function ContactsView({
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      {meta.title}
+                      {getSlotTitle(meta.slot)}
                     </p>
-                    <p className="text-xs text-slate-500 mt-0.5">{meta.subtitle}</p>
+                    <p className="text-xs text-slate-500 mt-0.5">{getSlotSubtitle(meta.slot)}</p>
                   </div>
 
                   {contact ? (
@@ -621,11 +626,11 @@ export function ContactsView({
                       ) : (
                         <Users className="w-3 h-3" />
                       )}
-                      <span>{isEmergency ? 'Official Service' : typeLabel}</span>
+                      <span>{isEmergency ? t('sosOfficialService') : typeLabel}</span>
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-white/5 text-slate-400 border border-white/10 shrink-0">
-                      Empty
+                      {t('contactsEmptyBadge')}
                     </span>
                   )}
                 </div>
@@ -644,7 +649,7 @@ export function ContactsView({
                       {contact.phone}
                     </p>
                     <p className="text-xs text-slate-400">
-                      {isEmergency ? '24×7 Toll-free · Police, Fire & Ambulance' : contact.relationship}
+                      {isEmergency ? t('contactsOfficialNote') : contact.relationship}
                     </p>
                     {(contact.notes || contact.email) && (
                       <p className="text-xs text-slate-400 leading-relaxed pt-1 border-t border-white/8">
@@ -654,23 +659,17 @@ export function ContactsView({
                     {isEmergency && (
                       <p className="text-[11px] text-red-200/90 leading-relaxed flex items-start gap-1.5 pt-1">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        <span>
-                          ABHAYA never calls or messages 112 automatically. Tap Call 112 below when you need emergency services.
-                        </span>
+                        <span>{t('contactsNoAutoCall')}</span>
                       </p>
                     )}
                   </div>
                 ) : (
                   <div className="py-5 space-y-2">
                     <p className="text-sm font-medium text-slate-200">
-                      {meta.slot === 3
-                        ? 'Choose 112 or a trusted person'
-                        : 'No contact assigned yet'}
+                      {meta.slot === 3 ? t('contactsChooseSlot3') : t('contactsNoneAssigned')}
                     </p>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                      {meta.slot === 3
-                        ? 'Assign India Emergency Helpline 112 for quick access, or add a third trusted family member or friend.'
-                        : 'Add a trusted Indian mobile or landline number you want ready during SOS alerts.'}
+                      {meta.slot === 3 ? t('contactsSlot3Hint') : t('contactsSlotHint')}
                     </p>
                   </div>
                 )}
@@ -693,7 +692,7 @@ export function ContactsView({
                       ) : (
                         <Phone className="w-3.5 h-3.5" />
                       )}
-                      <span>{isEmergency ? 'Call 112' : 'Call'}</span>
+                      <span>{isEmergency ? t('call112') : t('sosCall')}</span>
                     </a>
                     {!isEmergency && (
                       <>
@@ -718,7 +717,7 @@ export function ContactsView({
 
                   {confirmDeleteId === contact.id ? (
                     <div className="rounded-lg bg-red-950/55 border border-red-500/40 p-2.5 flex items-center justify-between gap-2 text-xs">
-                      <span className="text-red-100">Remove this contact?</span>
+                      <span className="text-red-100">{t('contactsRemoveConfirm')}</span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
@@ -727,7 +726,7 @@ export function ContactsView({
                           className="px-2.5 py-1.5 rounded bg-red-600 hover:bg-red-500 text-white font-semibold disabled:opacity-60 inline-flex items-center gap-1"
                         >
                           {deletingId === contact.id && <Loader2 className="w-3 h-3 animate-spin" />}
-                          <span>{deletingId === contact.id ? 'Removing...' : 'Remove'}</span>
+                          <span>{deletingId === contact.id ? t('removing') : t('remove')}</span>
                         </button>
                         <button
                           type="button"
@@ -735,7 +734,7 @@ export function ContactsView({
                           onClick={() => setConfirmDeleteId(null)}
                           className="px-2.5 py-1.5 rounded bg-white/10 hover:bg-white/15 text-slate-200 disabled:opacity-60"
                         >
-                          Cancel
+                          {t('cancel')}
                         </button>
                       </div>
                     </div>
@@ -747,16 +746,16 @@ export function ContactsView({
                         className="text-xs text-slate-300 hover:text-white inline-flex items-center gap-1.5 py-1"
                       >
                         <Pencil className="w-3.5 h-3.5" />
-                        <span>{isEmergency ? 'Change / Edit' : 'Edit'}</span>
+                        <span>{isEmergency ? t('contactsChangeEdit') : t('edit')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(contact.id)}
-                        aria-label={`Remove ${contact.name}`}
+                        aria-label={`${t('remove')} ${contact.name}`}
                         className="text-xs text-slate-400 hover:text-red-300 inline-flex items-center gap-1.5 py-1"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Remove</span>
+                        <span>{t('remove')}</span>
                       </button>
                     </div>
                   )}
@@ -771,7 +770,9 @@ export function ContactsView({
                   >
                     <Plus className="w-4 h-4" />
                     <span>
-                      {meta.slot === 3 ? 'Configure Contact 3' : `Add Contact ${meta.slot}`}
+                      {meta.slot === 3
+                        ? t('sosConfigureSlot', { slot: 3 })
+                        : t('contactsAddSlot', { slot: meta.slot })}
                     </span>
                   </button>
                   {meta.slot === 3 && (
@@ -786,7 +787,7 @@ export function ContactsView({
                       ) : (
                         <ShieldAlert className="w-3.5 h-3.5" />
                       )}
-                      <span>{slot3QuickSaving ? 'Saving 112...' : 'Set to India 112 Helpline'}</span>
+                      <span>{slot3QuickSaving ? t('contactsSaving112') : t('contactsSet112')}</span>
                     </button>
                   )}
                 </div>
@@ -802,10 +803,10 @@ export function ContactsView({
         <section
           aria-label={
             editingSecondary
-              ? 'Edit saved contact'
+              ? t('contactsEditSaved')
               : editingId
-                ? `Edit Primary Contact ${formSlot}`
-                : `Add Primary Contact ${formSlot}`
+                ? t('contactsEditSlot', { slot: formSlot })
+                : t('contactsAddPrimarySlot', { slot: formSlot })
           }
           className="abhaya-panel rounded-2xl p-6 sm:p-7 space-y-5 border border-violet-400/35"
         >
@@ -813,10 +814,10 @@ export function ContactsView({
             <div>
               <h2 className="text-lg font-semibold text-white">
                 {editingSecondary
-                  ? 'Edit saved contact'
+                  ? t('contactsEditSaved')
                   : editingId
-                    ? `Edit Primary Contact ${formSlot}`
-                    : `Add Primary Contact ${formSlot}`}
+                    ? t('contactsEditSlot', { slot: formSlot })
+                    : t('contactsAddPrimarySlot', { slot: formSlot })}
               </h2>
               <p className="text-xs text-slate-400 mt-1">
                 {editingSecondary
@@ -945,14 +946,14 @@ export function ContactsView({
                   className="min-h-[44px] px-6 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold transition-colors disabled:opacity-60 inline-flex items-center gap-2"
                 >
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  <span>{saving ? 'Saving...' : 'Save 112 as Contact 3'}</span>
+                  <span>{saving ? t('saving') : t('contactsSave112Btn')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={closeForm}
                   className="min-h-[44px] px-5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-sm font-medium"
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
               </div>
             </div>
@@ -962,9 +963,7 @@ export function ContactsView({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#0B1120] border border-white/10 px-4 py-3">
                 <div className="flex items-start gap-2.5 text-xs text-slate-300">
                   <Smartphone className="w-4 h-4 text-violet-300 shrink-0 mt-0.5" />
-                  <span>
-                    Want to fill this from your phone? ABHAYA asks permission first and only reads the single contact you choose.
-                  </span>
+                  <span>{t('contactsImportHint')}</span>
                 </div>
                 <button
                   type="button"
@@ -972,14 +971,14 @@ export function ContactsView({
                   onClick={() => setPickerConsentOpen(true)}
                   className="min-h-[38px] px-3.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
                 >
-                  {pickerBusy ? 'Opening...' : 'Import from device'}
+                  {pickerBusy ? t('contactsImportOpening') : t('contactsImportDevice')}
                 </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label htmlFor="cnt-name" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Full name <span className="text-red-400">*</span>
+                    {t('authFullName')} <span className="text-red-400">*</span>
                   </label>
                   <input
                     id="cnt-name"
@@ -1007,7 +1006,7 @@ export function ContactsView({
 
                 <div>
                   <label htmlFor="cnt-type" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Contact type <span className="text-red-400">*</span>
+                    {t('contactsTypeLabel')} <span className="text-red-400">*</span>
                   </label>
                   <select
                     id="cnt-type"
@@ -1017,14 +1016,14 @@ export function ContactsView({
                     }
                     className="w-full h-11 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
                   >
-                    <option value="family">Family Member</option>
-                    <option value="trusted_person">Trusted Person</option>
+                    <option value="family">{t('contactsTypeFamily')}</option>
+                    <option value="trusted_person">{t('contactsTypeTrusted')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label htmlFor="cnt-rel" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Relationship <span className="text-red-400">*</span>
+                    {t('contactsRelLabel')} <span className="text-red-400">*</span>
                   </label>
                   <select
                     id="cnt-rel"
@@ -1042,7 +1041,7 @@ export function ContactsView({
 
                 <div>
                   <label htmlFor="cnt-phone" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Indian phone number <span className="text-red-400">*</span>
+                    {t('contactsPhoneLabel')} <span className="text-red-400">*</span>
                   </label>
                   <input
                     id="cnt-phone"
@@ -1081,7 +1080,7 @@ export function ContactsView({
 
                 <div>
                   <label htmlFor="cnt-email" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Email (optional)
+                    {t('contactsEmailOptional')}
                   </label>
                   <input
                     id="cnt-email"
@@ -1108,7 +1107,7 @@ export function ContactsView({
 
                 <div>
                   <label htmlFor="cnt-notes" className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Alert note (optional)
+                    {t('contactsNotesOptional')}
                   </label>
                   <input
                     id="cnt-notes"
@@ -1116,7 +1115,7 @@ export function ContactsView({
                     maxLength={FIELD_LIMITS.contactNotes}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="e.g., Lives 10 min away"
+                    placeholder={t('contactsNotesPlaceholder')}
                     className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
                   />
                 </div>
@@ -1131,12 +1130,10 @@ export function ContactsView({
                   {saving && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>
                     {saving
-                      ? 'Saving...'
-                      : editingSecondary
-                        ? 'Save changes'
-                        : editingId
-                          ? 'Save changes'
-                          : `Save to Contact ${formSlot}`}
+                      ? t('saving')
+                      : editingSecondary || editingId
+                        ? t('contactsSaveChanges')
+                        : t('contactsSaveToSlot', { slot: formSlot })}
                   </span>
                 </button>
                 <button
@@ -1144,7 +1141,7 @@ export function ContactsView({
                   onClick={closeForm}
                   className="min-h-[44px] px-5 rounded-lg bg-white/8 hover:bg-white/12 text-slate-200 text-sm font-medium transition-colors"
                 >
-                  Cancel
+                  {t('cancel')}
                 </button>
               </div>
             </form>
@@ -1157,10 +1154,10 @@ export function ContactsView({
         <section className="space-y-3 pt-2">
           <div className="border-b border-white/10 pb-3">
             <h2 className="text-base font-semibold text-white">
-              Additional saved contacts ({secondaryContacts.length})
+              {t('contactsAdditionalTitle', { count: secondaryContacts.length })}
             </h2>
             <p className="text-xs text-slate-400 mt-1">
-              ABHAYA keeps up to 3 Primary Emergency Contact slots active during SOS. You can assign any saved contact below into an open slot, edit, or remove it.
+              {t('contactsAdditionalDesc')}
             </p>
           </div>
           <div className="divide-y divide-white/8 border-b border-white/8">
@@ -1182,14 +1179,14 @@ export function ContactsView({
                   </div>
                   {isConfirming ? (
                     <div className="rounded-lg bg-red-950/55 border border-red-500/40 px-3 py-2 flex items-center gap-2 text-xs shrink-0">
-                      <span className="text-red-100">Remove this contact?</span>
+                      <span className="text-red-100">{t('contactsRemoveConfirm')}</span>
                       <button
                         type="button"
                         disabled={deletingId === contact.id}
                         onClick={() => void handleConfirmDelete(contact.id, contact.name)}
                         className="px-2.5 py-1.5 rounded bg-red-600 hover:bg-red-500 text-white font-semibold disabled:opacity-60"
                       >
-                        {deletingId === contact.id ? 'Removing...' : 'Remove'}
+                        {deletingId === contact.id ? t('removing') : t('remove')}
                       </button>
                       <button
                         type="button"
@@ -1197,7 +1194,7 @@ export function ContactsView({
                         onClick={() => setConfirmDeleteId(null)}
                         className="px-2.5 py-1.5 rounded bg-white/10 hover:bg-white/15 text-slate-200"
                       >
-                        Cancel
+                        {t('cancel')}
                       </button>
                     </div>
                   ) : (
@@ -1211,14 +1208,16 @@ export function ContactsView({
                         >
                           {assigningId === contact.id && <Loader2 className="w-3 h-3 animate-spin" />}
                           <span>
-                            {assigningId === contact.id ? 'Moving...' : `Move to Contact ${openSlot}`}
+                            {assigningId === contact.id
+                              ? t('contactsMoving')
+                              : t('contactsMoveToSlot', { slot: openSlot })}
                           </span>
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => openSlotEdit(contact, openSlot ?? 3, true)}
-                        aria-label={`Edit ${contact.name}`}
+                        aria-label={`${t('edit')} ${contact.name}`}
                         className="min-h-[38px] min-w-[38px] rounded-lg border border-white/12 text-slate-300 hover:text-white flex items-center justify-center"
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -1226,7 +1225,7 @@ export function ContactsView({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(contact.id)}
-                        aria-label={`Remove ${contact.name}`}
+                        aria-label={`${t('remove')} ${contact.name}`}
                         className="min-h-[38px] min-w-[38px] rounded-lg border border-white/12 text-slate-400 hover:text-red-300 hover:border-red-500/40 flex items-center justify-center"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1253,26 +1252,24 @@ export function ContactsView({
               <div className="flex items-center gap-2.5">
                 <Smartphone className="w-5 h-5 text-violet-300 shrink-0" />
                 <h3 id="contact-perm-title" className="text-base font-semibold text-white">
-                  Permission to access contacts
+                  {t('contactsPermTitle')}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setPickerConsentOpen(false)}
-                aria-label="Close permission dialog"
+                aria-label={t('close')}
                 className="text-slate-400 hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <p className="text-sm text-slate-300 leading-relaxed">
-              ABHAYA only reads the <strong className="text-white">name and phone number</strong> of
-              the single contact you select in your device picker. Your full contact list is never
-              uploaded, stored, or shared.
+              {t('contactsPermBody')}
             </p>
             {!isContactPickerSupported() && (
               <p className="text-xs text-amber-200 bg-amber-950/40 border border-amber-500/35 rounded-lg px-3.5 py-2.5 leading-relaxed">
-                Note: Your current browser does not expose the Contact Picker API. Continuing will show manual entry guidance.
+                {t('contactsPermUnsupported')}
               </p>
             )}
             <div className="flex flex-wrap justify-end gap-2.5 pt-2">
@@ -1281,14 +1278,14 @@ export function ContactsView({
                 onClick={() => setPickerConsentOpen(false)}
                 className="min-h-[42px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-slate-200 text-xs font-medium"
               >
-                Cancel
+                {t('cancel')}
               </button>
               <button
                 type="button"
                 onClick={() => void handleRequestDeviceContact()}
                 className="min-h-[42px] px-5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold"
               >
-                Allow & choose contact
+                {t('contactsPermAllow')}
               </button>
             </div>
           </div>

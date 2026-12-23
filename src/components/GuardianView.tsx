@@ -10,6 +10,7 @@ import {
   MicOff,
   Phone,
   PhoneCall,
+  RefreshCw,
   Send,
   ShieldAlert,
   ShieldCheck,
@@ -18,6 +19,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  Wifi,
   WifiOff,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,6 +30,7 @@ import {
   askGuardian,
   checkGuardianHealth,
   GuardianServiceError,
+  type GuardianConnectionStatus,
 } from '../services/guardianService';
 import type {
   EmergencyContact,
@@ -71,39 +74,6 @@ function saveMessages(messages: GuardianMessage[]): void {
   }
 }
 
-const SUGGESTED_PROMPTS = [
-  {
-    id: 'cab',
-    label: 'Cab or auto safety check',
-    text: 'I am taking a cab late in the evening. What practical precautions should I take right now?',
-  },
-  {
-    id: 'followed',
-    label: 'Feeling uncomfortable or followed',
-    text: 'Someone seems to be walking close behind me on a quiet road. What should I do calmly?',
-  },
-  {
-    id: 'workplace',
-    label: 'Workplace or campus harassment',
-    text: 'I am facing repeated harassment at my workplace or college. What are my safe support and reporting options in India?',
-  },
-  {
-    id: 'cyber',
-    label: 'Online stalking or threats',
-    text: 'Someone is threatening and stalking me online. How do I preserve evidence and report safely in India?',
-  },
-  {
-    id: 'elder',
-    label: 'Help for a parent or elder',
-    text: 'My elderly parent feels unwell and alone at home. Which numbers and steps help fastest?',
-  },
-  {
-    id: 'app-help',
-    label: 'How to use ABHAYA 2.0',
-    text: 'How do I set up trusted contacts, timed check-ins, and consent-based live location sharing in ABHAYA 2.0?',
-  },
-] as const;
-
 interface GuardianViewProps {
   profile: UserProfile;
   contacts: EmergencyContact[];
@@ -142,10 +112,18 @@ export function GuardianView({
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [errorState, setErrorState] = useState<{ code: string; message: string } | null>(null);
-  const [health, setHealth] = useState<{ checked: boolean; online: boolean; configured: boolean }>({
-    checked: false,
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
+  const [health, setHealth] = useState<{
+    status: GuardianConnectionStatus;
+    online: boolean;
+    configured: boolean;
+    checking: boolean;
+    latencyMs?: number;
+  }>({
+    status: 'checking',
     online: typeof navigator !== 'undefined' ? navigator.onLine : true,
     configured: false,
+    checking: true,
   });
 
   // Explicit opt-in privacy toggles (GPS sharing with AI is OFF by default)
@@ -174,17 +152,32 @@ export function GuardianView({
     endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages, sending]);
 
-  // Monitor browser online/offline state and server AI configuration
+  // Monitor genuine browser online/offline state and real backend AI configuration
   const refreshHealth = useCallback(async () => {
+    if (mountedRef.current) {
+      setHealth((prev) => ({ ...prev, status: 'checking', checking: true }));
+    }
     const result = await checkGuardianHealth();
     if (!mountedRef.current) return;
-    setHealth({ checked: true, online: result.online, configured: result.configured });
+    setHealth({
+      status: result.status,
+      online: result.online,
+      configured: result.configured,
+      checking: false,
+      latencyMs: result.latencyMs,
+    });
   }, []);
 
   useEffect(() => {
     void refreshHealth();
     const onOnline = () => void refreshHealth();
-    const onOffline = () => setHealth({ checked: true, online: false, configured: false });
+    const onOffline = () =>
+      setHealth({
+        status: 'offline',
+        online: false,
+        configured: false,
+        checking: false,
+      });
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     return () => {
@@ -193,10 +186,34 @@ export function GuardianView({
     };
   }, [refreshHealth]);
 
+  const suggestedPrompts = useMemo(
+    () => [
+      { id: 'cab', label: t('guardianPromptCabLabel'), text: t('guardianPromptCabText') },
+      {
+        id: 'followed',
+        label: t('guardianPromptFollowedLabel'),
+        text: t('guardianPromptFollowedText'),
+      },
+      {
+        id: 'workplace',
+        label: t('guardianPromptWorkplaceLabel'),
+        text: t('guardianPromptWorkplaceText'),
+      },
+      { id: 'cyber', label: t('guardianPromptCyberLabel'), text: t('guardianPromptCyberText') },
+      { id: 'elder', label: t('guardianPromptElderLabel'), text: t('guardianPromptElderText') },
+      { id: 'app-help', label: t('guardianPromptAppLabel'), text: t('guardianPromptAppText') },
+    ],
+    [t]
+  );
+
   const effectiveLocation = location ?? lastKnownLocation;
   const isUsingLastKnown = !location && Boolean(lastKnownLocation);
   const aiUnavailable =
-    !health.online || (health.checked && !health.configured) || errorState !== null;
+    !health.checking &&
+    (health.status === 'offline' ||
+      health.status === 'unconfigured' ||
+      health.status === 'error' ||
+      errorState !== null);
 
   const primaryContacts = useMemo(
     () => resolvePrimaryContactSlots(contacts).primaryList,
@@ -260,15 +277,15 @@ export function GuardianView({
       case 'TRIGGER_SOS':
         return { label: t('triggerSos'), tone: 'red' };
       case 'CALL_112':
-        return { label: 'Call 112', tone: 'red' };
+        return { label: t('call112'), tone: 'red' };
       case 'CALL_181':
-        return { label: 'Call 181 (Women)', tone: 'default' };
+        return { label: t('guardianCall181Label'), tone: 'default' };
       case 'CALL_1091':
-        return { label: 'Call 1091 (Police)', tone: 'default' };
+        return { label: t('guardianCall1091Label'), tone: 'default' };
       case 'CALL_108':
-        return { label: 'Call 108 (Ambulance)', tone: 'default' };
+        return { label: t('guardianCall108Label'), tone: 'default' };
       case 'CALL_1930':
-        return { label: 'Call 1930 (Cyber)', tone: 'default' };
+        return { label: t('guardianCall1930Label'), tone: 'default' };
       case 'SHARE_LOCATION':
         return { label: t('navLocation'), tone: 'default' };
       case 'OPEN_CONTACTS':
@@ -285,32 +302,34 @@ export function GuardianView({
   };
 
   const handleSend = useCallback(
-    async (textOverride?: string) => {
+    async (textOverride?: string, isRetry = false) => {
       const prompt = (textOverride ?? input).trim();
       if (!prompt || sending) return;
 
       setErrorState(null);
+      setLastFailedPrompt(null);
       setConfirmClear(false);
       if (!textOverride) setInput('');
       if (voice.isListening) voice.stopListening();
 
-      const userMsg: GuardianMessage = {
-        id: safeId('g_usr'),
-        role: 'user',
-        text: prompt.slice(0, 1500),
-        languageCode: language,
-        createdAtMs: Date.now(),
-      };
-
-      const nextHistory = [...messages, userMsg];
-      setMessages(nextHistory);
+      const historyBefore = isRetry ? messages.slice(0, -1) : messages;
+      if (!isRetry) {
+        const userMsg: GuardianMessage = {
+          id: safeId('g_usr'),
+          role: 'user',
+          text: prompt.slice(0, 1500),
+          languageCode: language,
+          createdAtMs: Date.now(),
+        };
+        setMessages((prev) => [...prev, userMsg].slice(-40));
+      }
       setSending(true);
 
       try {
         const response = await askGuardian({
           message: prompt,
           languageCode: language,
-          history: messages.slice(-8),
+          history: historyBefore.slice(-8),
           context: {
             shareLocation: shareLocationWithAi,
             shareRegion: shareRegionWithAi,
@@ -338,7 +357,13 @@ export function GuardianView({
 
         setMessages((prev) => [...prev, assistantMsg].slice(-40));
         if (!mountedRef.current) return;
-        setHealth({ checked: true, online: true, configured: true });
+        setHealth((prev) => ({
+          ...prev,
+          status: 'online',
+          online: true,
+          configured: true,
+          checking: false,
+        }));
 
         if (autoSpeak && voice.isTtsSupported) {
           const spoken = [response.reply, ...response.immediateSteps.slice(0, 3)].join('. ');
@@ -346,19 +371,22 @@ export function GuardianView({
         }
       } catch (err: unknown) {
         if (!mountedRef.current) return;
+        setLastFailedPrompt(prompt);
         if (err instanceof GuardianServiceError) {
           setErrorState({ code: err.code, message: err.message });
           if (err.code === 'offline') {
-            setHealth((prev) => ({ ...prev, checked: true, online: false }));
+            setHealth({ status: 'offline', online: false, configured: false, checking: false });
           } else if (err.code === 'unconfigured') {
-            setHealth({ checked: true, online: true, configured: false });
+            setHealth({ status: 'unconfigured', online: true, configured: false, checking: false });
+          } else if (err.code === 'auth_key' || err.code === 'model_not_found') {
+            setHealth({ status: 'error', online: true, configured: false, checking: false });
           }
         } else {
           setErrorState({
             code: 'server_error',
-            message:
-              'ABHAYA AI Guardian could not be reached. Please use SOS, 112, or your trusted contacts immediately.',
+            message: t('guardianOfflineDesc'),
           });
+          setHealth((prev) => ({ ...prev, status: 'error', checking: false }));
         }
       } finally {
         if (mountedRef.current) {
@@ -382,6 +410,7 @@ export function GuardianView({
       sending,
       shareLocationWithAi,
       shareRegionWithAi,
+      t,
       voice,
     ]
   );
@@ -400,6 +429,7 @@ export function GuardianView({
     voice.stopSpeaking();
     setMessages([]);
     setErrorState(null);
+    setLastFailedPrompt(null);
     setConfirmClear(false);
     try {
       localStorage.removeItem(STORAGE_KEY_GUARDIAN);
@@ -429,6 +459,43 @@ export function GuardianView({
     },
   };
 
+  // Honest connection indicator (never claims Online unless verified by JSON health/API check)
+  const statusMeta = (() => {
+    if (health.checking) {
+      return {
+        label: t('guardianStatusChecking'),
+        className: 'bg-slate-800/80 border-white/15 text-slate-300',
+        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-300" />,
+      };
+    }
+    if (health.status === 'online' && !errorState) {
+      return {
+        label: t('guardianStatusOnline'),
+        className: 'bg-emerald-950/55 border-emerald-500/45 text-emerald-200',
+        icon: <Wifi className="w-3.5 h-3.5 text-emerald-400" />,
+      };
+    }
+    if (health.status === 'unconfigured') {
+      return {
+        label: t('guardianStatusUnconfigured'),
+        className: 'bg-amber-950/55 border-amber-500/45 text-amber-200',
+        icon: <AlertTriangle className="w-3.5 h-3.5 text-amber-300" />,
+      };
+    }
+    if (health.status === 'offline') {
+      return {
+        label: t('guardianStatusOffline'),
+        className: 'bg-red-950/55 border-red-500/45 text-red-200',
+        icon: <WifiOff className="w-3.5 h-3.5 text-red-300" />,
+      };
+    }
+    return {
+      label: t('guardianStatusError'),
+      className: 'bg-amber-950/55 border-amber-500/45 text-amber-200',
+      icon: <AlertTriangle className="w-3.5 h-3.5 text-amber-300" />,
+    };
+  })();
+
   return (
     <div className="space-y-6">
       {/* Always-Ready Independent Emergency Bar (NEVER gated by AI or network) */}
@@ -436,10 +503,8 @@ export function GuardianView({
         <div className="flex items-center gap-3">
           <ShieldAlert className="w-5 h-5 text-red-400 shrink-0" />
           <div>
-            <p className="text-sm font-semibold text-white">Immediate emergency actions</p>
-            <p className="text-xs text-slate-400">
-              Always works independently of AI Guardian or internet availability.
-            </p>
+            <p className="text-sm font-semibold text-white">{t('guardianImmediateBarTitle')}</p>
+            <p className="text-xs text-slate-400">{t('guardianImmediateBarDesc')}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -463,7 +528,7 @@ export function GuardianView({
             className="min-h-[40px] px-3.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <Phone className="w-3.5 h-3.5" />
-            <span>181 Women</span>
+            <span>{t('guardianHelpline181Short')}</span>
           </a>
           <button
             type="button"
@@ -476,12 +541,24 @@ export function GuardianView({
         </div>
       </section>
 
-      {/* Title, Language & Privacy Controls */}
+      {/* Title, Honest Connection State, Language & Privacy Controls */}
       <section className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-5">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-violet-300 text-xs font-medium">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{t('appName')} · Multilingual Safety Assistant</span>
+          <div className="flex flex-wrap items-center gap-2.5 text-violet-300 text-xs font-medium">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>
+                {t('appName')} · {t('guardianKicker')}
+              </span>
+            </span>
+            <span
+              role="status"
+              aria-live="polite"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border text-[11px] font-medium ${statusMeta.className}`}
+            >
+              {statusMeta.icon}
+              <span>{statusMeta.label}</span>
+            </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-display font-semibold text-white">
             {t('guardianTitle')}
@@ -492,6 +569,20 @@ export function GuardianView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setErrorState(null);
+              void refreshHealth();
+            }}
+            disabled={health.checking}
+            title={t('guardianRetryCheck')}
+            className="min-h-[40px] px-3 rounded-lg bg-[#131C31] hover:bg-[#1C2742] border border-white/12 text-xs font-medium text-slate-200 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${health.checking ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">{t('guardianRetryCheck')}</span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenLanguage}
@@ -519,7 +610,7 @@ export function GuardianView({
                 onClick={handleClearConversation}
                 className="min-h-[40px] px-3.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-semibold text-white cursor-pointer"
               >
-                Confirm delete
+                {t('confirmDelete')}
               </button>
               <button
                 type="button"
@@ -543,46 +634,65 @@ export function GuardianView({
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
                   <WifiOff className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
-                  <div>
+                  <div className="space-y-1.5">
+                    <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-amber-200 bg-amber-950/70 border border-amber-500/35 px-2 py-0.5 rounded">
+                      {t('guardianFallbackBadge')}
+                    </span>
                     <h2 className="text-sm font-semibold text-white">
                       {t('guardianOfflineTitle')}
                     </h2>
-                    <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    <p className="text-xs text-slate-200 leading-relaxed">
                       {errorState?.message ||
-                        (!health.online
-                          ? 'Your device appears offline. AI Guardian requires an internet connection.'
-                          : 'The server AI service is not configured yet.')}
+                        (health.status === 'offline'
+                          ? t('guardianOfflineDeviceMsg')
+                          : t('guardianUnconfiguredMsg'))}
                     </p>
-                    <p className="text-xs text-slate-400 mt-1.5">{t('guardianOfflineDesc')}</p>
+                    <p className="text-xs text-slate-400">{t('guardianOfflineDesc')}</p>
                   </div>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 pt-2 border-t border-white/10">
                 <button
                   type="button"
                   onClick={() => {
                     setErrorState(null);
                     void refreshHealth();
                   }}
-                  className="text-xs font-medium text-violet-300 hover:text-violet-200 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  Retry check
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{t('guardianRetryCheck')}</span>
                 </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/10">
+                {lastFailedPrompt && (
+                  <button
+                    type="button"
+                    disabled={sending}
+                    onClick={() => void handleSend(lastFailedPrompt, true)}
+                    className="min-h-[40px] px-4 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{t('guardianRetryMessage')}</span>
+                  </button>
+                )}
                 <a
                   href="tel:112"
-                  className="min-h-[42px] px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
+                  className="min-h-[40px] px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
                 >
                   <PhoneCall className="w-4 h-4" />
-                  <span>Emergency 112 · Police / Ambulance</span>
+                  <span>{t('guardianEmergency112Btn')}</span>
                 </a>
                 <button
                   type="button"
                   onClick={() => setShowOfflineTips((v) => !v)}
-                  className="min-h-[42px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-slate-100 text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="min-h-[40px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-slate-100 text-xs font-medium inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <BookOpen className="w-4 h-4" />
-                  <span>{showOfflineTips ? 'Hide offline guidance' : 'Read offline safety steps'}</span>
+                  <span>
+                    {showOfflineTips
+                      ? t('guardianHideOfflineSteps')
+                      : t('guardianReadOfflineSteps')}
+                  </span>
                 </button>
               </div>
 
@@ -610,16 +720,13 @@ export function GuardianView({
                 <div className="text-center max-w-md mx-auto space-y-2">
                   <ShieldCheck className="w-8 h-8 text-violet-300 mx-auto" />
                   <h2 className="text-base font-semibold text-white">
-                    Calm, practical guidance in {languageMeta.nativeName}
+                    {t('guardianEmptyHeading', { lang: languageMeta.nativeName })}
                   </h2>
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Describe what is happening or ask how to stay safe while commuting, traveling,
-                    at work, or using ABHAYA 2.0. Voice input and text both work here.
-                  </p>
+                  <p className="text-xs text-slate-400 leading-relaxed">{t('guardianEmptyDesc')}</p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {SUGGESTED_PROMPTS.map((item) => (
+                  {suggestedPrompts.map((item) => (
                     <button
                       key={item.id}
                       type="button"
@@ -777,7 +884,7 @@ export function GuardianView({
             {sending && (
               <div className="flex items-center gap-2.5 text-xs text-violet-200 py-2">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Preparing safety guidance... SOS and 112 remain ready above.</span>
+                <span>{t('guardianPreparing')}</span>
               </div>
             )}
 
@@ -805,7 +912,7 @@ export function GuardianView({
                   onClick={voice.stopListening}
                   className="text-xs font-semibold text-white underline shrink-0 cursor-pointer"
                 >
-                  Stop
+                  {t('stop')}
                 </button>
               </div>
             )}
@@ -818,13 +925,13 @@ export function GuardianView({
                   onClick={voice.clearVoiceError}
                   className="text-amber-100 hover:text-white underline shrink-0 cursor-pointer"
                 >
-                  Dismiss
+                  {t('dismiss')}
                 </button>
               </div>
             )}
 
             <label htmlFor="guardian-input" className="sr-only">
-              Safety question or situation
+              {t('guardianPlaceholder')}
             </label>
             <textarea
               id="guardian-input"
@@ -848,11 +955,7 @@ export function GuardianView({
                   type="button"
                   onClick={handleVoiceToggle}
                   aria-label={voice.isListening ? t('guardianListening') : t('guardianSpeak')}
-                  title={
-                    voice.isSttSupported
-                      ? t('guardianSpeak')
-                      : 'Voice input not supported in this browser; type instead'
-                  }
+                  title={t('guardianSpeak')}
                   className={`min-h-[40px] px-3.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                     voice.isListening
                       ? 'bg-violet-600 border-violet-400 text-white'
@@ -860,7 +963,7 @@ export function GuardianView({
                   }`}
                 >
                   {voice.isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-                  <span>{voice.isListening ? 'Stop mic' : t('guardianSpeak')}</span>
+                  <span>{voice.isListening ? t('guardianStopMic') : t('guardianSpeak')}</span>
                 </button>
 
                 {voice.isTtsSupported && (
@@ -914,10 +1017,8 @@ export function GuardianView({
           {/* Consent Controls */}
           <section className="abhaya-surface rounded-2xl p-5 space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-white">Explicit context sharing</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Optional controls. Nothing is shared silently with AI.
-              </p>
+              <h2 className="text-sm font-semibold text-white">{t('guardianConsentHeading')}</h2>
+              <p className="text-xs text-slate-400 mt-1">{t('guardianConsentDesc')}</p>
             </div>
 
             <div className="space-y-3">
@@ -929,11 +1030,11 @@ export function GuardianView({
                   <p className="text-[11px] text-slate-400">
                     {shareLocationWithAi
                       ? effectiveLocation
-                        ? `${isUsingLastKnown ? 'Last known' : 'Current'} ±${effectiveLocation.accuracy}m (${formatRelativeTime(effectiveLocation.timestamp)})`
-                        : locationStatus === 'requesting'
-                          ? 'Requesting GPS...'
-                          : 'GPS unavailable right now'
-                      : 'Off — coordinates are not sent'}
+                        ? `${isUsingLastKnown ? t('lastKnownLocation') : t('gpsReady')} ±${effectiveLocation.accuracy}m (${formatRelativeTime(effectiveLocation.timestamp)})`
+                        : locationStatus === 'requesting' || locationStatus === 'locating'
+                          ? t('guardianConsentLocRequesting')
+                          : t('guardianConsentLocUnavailable')
+                      : t('guardianConsentLocOff')}
                   </p>
                 </div>
                 <input
@@ -951,7 +1052,7 @@ export function GuardianView({
                   </p>
                   <p className="text-[11px] text-slate-400">
                     {[profile.city || profile.district, profile.state].filter(Boolean).join(', ') ||
-                      'India (state not set)'}
+                      'India'}
                   </p>
                 </div>
                 <input
@@ -966,7 +1067,7 @@ export function GuardianView({
             {effectiveLocation && (
               <div className="rounded-xl bg-[#0B1120] border border-white/10 p-3 space-y-1.5 text-[11px]">
                 <p className="text-slate-300 font-medium">
-                  {isUsingLastKnown ? 'Last known GPS fix' : 'Device GPS ready'}
+                  {isUsingLastKnown ? t('guardianLastKnownGps') : t('guardianDeviceGpsReady')}
                 </p>
                 <p className="font-mono text-slate-400 tabular-nums">
                   {effectiveLocation.latitude.toFixed(5)}, {effectiveLocation.longitude.toFixed(5)} ·
@@ -979,7 +1080,7 @@ export function GuardianView({
                   rel="noopener noreferrer"
                   className="text-violet-300 hover:text-violet-200 underline inline-block"
                 >
-                  Open coordinates on map
+                  {t('guardianOpenCoordsMap')}
                 </a>
               </div>
             )}
@@ -997,15 +1098,12 @@ export function GuardianView({
                 onClick={() => onNavigate('contacts')}
                 className="text-xs text-violet-300 hover:text-violet-200 cursor-pointer"
               >
-                Manage
+                {t('manage')}
               </button>
             </div>
 
             {primaryContacts.length === 0 ? (
-              <p className="text-xs text-slate-400 leading-relaxed">
-                No trusted contacts saved yet. Add family or friends so you can call or SMS them in
-                one tap.
-              </p>
+              <p className="text-xs text-slate-400 leading-relaxed">{t('guardianNoContactsHint')}</p>
             ) : (
               <div className="divide-y divide-white/8">
                 {primaryContacts.map((c) => {
@@ -1015,13 +1113,13 @@ export function GuardianView({
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-white truncate">{c.name}</p>
                         <p className={`text-[11px] truncate ${isEmergency ? 'text-red-300' : 'text-slate-400'}`}>
-                          {isEmergency ? 'Official Service · 112' : c.relationship}
+                          {isEmergency ? `${t('sosOfficialService')} · 112` : c.relationship}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <a
                           href={toTelHref(c.phone)}
-                          aria-label={`Call ${c.name}`}
+                          aria-label={`${t('sosCall')} ${c.name}`}
                           className={`h-8 w-8 rounded-lg flex items-center justify-center text-white ${
                             isEmergency ? 'bg-red-600 hover:bg-red-500' : 'bg-white/10 hover:bg-white/15'
                           }`}
@@ -1066,7 +1164,7 @@ export function GuardianView({
               ))}
             </div>
             <p className="text-[11px] text-slate-400 pt-1 leading-relaxed">
-              ABHAYA AI Guardian does not replace emergency services, police, or doctors.
+              {t('guardianDisclaimerFooter')}
             </p>
           </section>
 
@@ -1079,7 +1177,7 @@ export function GuardianView({
             >
               <Clock className="w-4 h-4 text-violet-300 shrink-0" />
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-white">Active check-in</p>
+                <p className="text-xs font-semibold text-white">{t('guardianActiveCheckin')}</p>
                 <p className="text-[11px] text-slate-400 truncate">{activeCheckin.destination}</p>
               </div>
             </button>

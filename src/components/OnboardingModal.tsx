@@ -75,7 +75,7 @@ export function OnboardingModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                State / Union Territory
+                {t('authStateUt')}
               </label>
               <select
                 value={selectedState}
@@ -90,7 +90,9 @@ export function OnboardingModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">District</label>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                {t('authDistrict')}
+              </label>
               <select
                 value={selectedDistrict}
                 onChange={(e) => setSelectedDistrict(e.target.value)}

@@ -1,5 +1,6 @@
 import { CheckCircle2, Save } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 import { BLOOD_TYPES } from '../data/indiaData';
 import type { BloodType, MedicalCard } from '../types/safety';
 import { FIELD_LIMITS, formatFirestoreErrorForUser } from '../utils/validation';
@@ -11,6 +12,7 @@ interface MedicalCardViewProps {
 }
 
 export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps) {
+  const { t } = useLanguage();
   const [bloodType, setBloodType] = useState<BloodType>(card?.bloodType ?? '');
   const [allergies, setAllergies] = useState(card?.allergies ?? '');
   const [medications, setMedications] = useState(card?.medications ?? '');
@@ -56,10 +58,9 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
   return (
     <div className="space-y-8">
       <div className="border-b border-white/10 pb-5">
-        <h1 className="text-2xl sm:text-3xl font-semibold text-white">Medical safety card</h1>
+        <h1 className="text-2xl sm:text-3xl font-semibold text-white">{t('medicalTitle')}</h1>
         <p className="text-sm text-slate-400 mt-1.5 max-w-2xl">
-          Stored privately under your account so first responders or trusted contacts can quickly
-          check essential health details during an emergency.
+          {t('medicalSubtitle')}
         </p>
       </div>
 
@@ -76,14 +77,14 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
           {savedNotice && (
             <div className="rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-4 py-2.5 text-sm text-emerald-200 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              <span>Medical safety card saved.</span>
+              <span>{t('medicalSavedNotice')}</span>
             </div>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Blood group
+                {t('medicalBloodGroup')}
               </label>
               <select
                 value={bloodType}
@@ -92,21 +93,21 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
               >
                 {BLOOD_TYPES.map((bt) => (
                   <option key={bt || 'none'} value={bt}>
-                    {bt || 'Select blood group'}
+                    {bt || t('medicalSelectBlood')}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Known allergies
+                {t('medicalAllergies')}
               </label>
               <input
                 type="text"
                 maxLength={FIELD_LIMITS.medicalText}
                 value={allergies}
                 onChange={(e) => setAllergies(e.target.value)}
-                placeholder="e.g., Penicillin, peanuts"
+                placeholder={t('medicalAllergiesPlaceholder')}
                 className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
               />
             </div>
@@ -115,27 +116,27 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Current medications
+                {t('medicalMedications')}
               </label>
               <input
                 type="text"
                 maxLength={FIELD_LIMITS.medicalText}
                 value={medications}
                 onChange={(e) => setMedications(e.target.value)}
-                placeholder="e.g., Asthma inhaler"
+                placeholder={t('medicalMedicationsPlaceholder')}
                 className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
               />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Medical conditions
+                {t('medicalConditions')}
               </label>
               <input
                 type="text"
                 maxLength={FIELD_LIMITS.medicalText}
                 value={conditions}
                 onChange={(e) => setConditions(e.target.value)}
-                placeholder="e.g., Diabetes, asthma"
+                placeholder={t('medicalConditionsPlaceholder')}
                 className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
               />
             </div>
@@ -143,28 +144,28 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
 
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Home address / landmark
+              {t('medicalHomeAddress')}
             </label>
             <input
               type="text"
               maxLength={FIELD_LIMITS.medicalText}
               value={homeAddress}
               onChange={(e) => setHomeAddress(e.target.value)}
-              placeholder="Apartment, street, landmark, city, PIN code"
+              placeholder={t('medicalHomeAddressPlaceholder')}
               className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500"
             />
           </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Note for first responders
+              {t('medicalNoteLabel')}
             </label>
             <textarea
               rows={3}
               maxLength={FIELD_LIMITS.emergencyNote}
               value={emergencyNote}
               onChange={(e) => setEmergencyNote(e.target.value)}
-              placeholder="Any essential instructions (preferred language, hospital preference, etc.)"
+              placeholder={t('medicalNotePlaceholder')}
               className="w-full p-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white placeholder:text-slate-500 resize-none"
             />
           </div>
@@ -175,7 +176,7 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
             className="min-h-[46px] px-6 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
-            <span>{saving ? 'Saving...' : 'Save medical card'}</span>
+            <span>{saving ? t('saving') : t('medicalSaveBtn')}</span>
           </button>
         </form>
 
@@ -183,13 +184,13 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
         <aside className="lg:col-span-5 abhaya-surface rounded-2xl p-6 space-y-5">
           <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
             <div>
-              <p className="text-xs text-red-300 font-medium">First responder preview</p>
+              <p className="text-xs text-red-300 font-medium">{t('medicalPreviewLabel')}</p>
               <h2 className="text-xl font-semibold text-white mt-1">
                 {fullName || 'ABHAYA User'}
               </h2>
             </div>
             <div className="text-right">
-              <p className="text-xs text-slate-400">Blood group</p>
+              <p className="text-xs text-slate-400">{t('medicalBloodGroup')}</p>
               <p className="text-2xl font-mono font-semibold text-white">
                 {bloodType || '—'}
               </p>
@@ -198,24 +199,24 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
 
           <dl className="space-y-3 text-sm">
             <div>
-              <dt className="text-xs text-slate-400">Allergies</dt>
-              <dd className="text-slate-100 mt-0.5">{allergies || 'None listed'}</dd>
+              <dt className="text-xs text-slate-400">{t('medicalAllergies')}</dt>
+              <dd className="text-slate-100 mt-0.5">{allergies || t('medicalNoneListed')}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">Medications</dt>
-              <dd className="text-slate-100 mt-0.5">{medications || 'None listed'}</dd>
+              <dt className="text-xs text-slate-400">{t('medicalMedications')}</dt>
+              <dd className="text-slate-100 mt-0.5">{medications || t('medicalNoneListed')}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">Conditions</dt>
-              <dd className="text-slate-100 mt-0.5">{conditions || 'None listed'}</dd>
+              <dt className="text-xs text-slate-400">{t('medicalConditions')}</dt>
+              <dd className="text-slate-100 mt-0.5">{conditions || t('medicalNoneListed')}</dd>
             </div>
             <div>
-              <dt className="text-xs text-slate-400">Home landmark</dt>
-              <dd className="text-slate-100 mt-0.5">{homeAddress || 'Not specified'}</dd>
+              <dt className="text-xs text-slate-400">{t('medicalHomeAddress')}</dt>
+              <dd className="text-slate-100 mt-0.5">{homeAddress || t('medicalNotSpecified')}</dd>
             </div>
             {emergencyNote && (
               <div>
-                <dt className="text-xs text-slate-400">Emergency note</dt>
+                <dt className="text-xs text-slate-400">{t('medicalNoteLabel')}</dt>
                 <dd className="text-slate-100 mt-0.5 leading-relaxed">{emergencyNote}</dd>
               </div>
             )}

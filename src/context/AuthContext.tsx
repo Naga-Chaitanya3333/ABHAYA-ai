@@ -297,6 +297,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // ignore storage errors
       }
     }
+    try {
+      const preservedLang = localStorage.getItem('abhaya2_preferred_language');
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (
+          key &&
+          key !== 'abhaya2_preferred_language' &&
+          (key === 'abhaya2_last_known_location' ||
+            key === 'abhaya2_guardian_messages' ||
+            key.startsWith('abhaya2_sos_attempts_') ||
+            key.startsWith('abhaya2_local_'))
+        ) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+      if (preservedLang) {
+        localStorage.setItem('abhaya2_preferred_language', preservedLang);
+      }
+    } catch {
+      // ignore storage errors
+    }
     setProfile(null);
   }, []);
 

@@ -41,7 +41,7 @@ export function HistoryView({
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold text-white">{t('historyTitle')}</h1>
           <p className="text-sm text-slate-400 mt-1.5">
-            Review past SOS activations, timed check-ins, location sharing sessions, and account safety activity.
+            {t('historySubtitle')}
           </p>
         </div>
 
@@ -49,10 +49,10 @@ export function HistoryView({
           {(
             [
               ['all', t('all')],
-              ['sos', 'SOS'],
+              ['sos', t('navSos')],
               ['checkins', t('navCheckin')],
               ['shares', t('navLocation')],
-              ['activity', 'Activity'],
+              ['activity', t('historyTabActivity')],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -80,20 +80,22 @@ export function HistoryView({
 
       {showSos && (
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold text-white">SOS alerts ({sosAlerts.length})</h2>
+          <h2 className="text-lg font-semibold text-white">
+            {t('historySosAlerts', { count: sosAlerts.length })}
+          </h2>
           {sosAlerts.length === 0 ? (
             <div className="abhaya-surface rounded-xl p-6 text-sm text-slate-400">
-              No SOS alerts recorded.
+              {t('historyNoSos')}
             </div>
           ) : (
             <div className="divide-y divide-white/8 border-t border-b border-white/8">
               {sosAlerts.map((alert) => {
                 const statusLabel =
                   alert.status === 'active'
-                    ? 'Active'
+                    ? t('historyStatusActive')
                     : alert.status === 'false_alarm'
-                      ? 'False alarm'
-                      : 'Resolved';
+                      ? t('historyStatusFalseAlarm')
+                      : t('historyStatusResolved');
                 return (
                   <div
                     key={alert.id}
@@ -121,7 +123,7 @@ export function HistoryView({
                           rel="noreferrer"
                           className="text-xs text-violet-300 hover:text-violet-200 inline-flex items-center gap-1 whitespace-nowrap"
                         >
-                          <span>View pin</span>
+                          <span>{t('historyViewPin')}</span>
                           <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
@@ -148,11 +150,11 @@ export function HistoryView({
       {showCheckins && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold text-white">
-            Safety check-ins ({checkins.length})
+            {t('historyCheckinsHeading', { count: checkins.length })}
           </h2>
           {checkins.length === 0 ? (
             <div className="abhaya-surface rounded-xl p-6 text-sm text-slate-400">
-              No timed check-ins recorded yet.
+              {t('historyNoCheckins')}
             </div>
           ) : (
             <div className="divide-y divide-white/8 border-t border-b border-white/8">
@@ -165,7 +167,7 @@ export function HistoryView({
                     <p className="text-sm font-semibold text-white">{chk.destination}</p>
                     <p className="text-xs text-slate-400 mt-0.5 capitalize">
                       {chk.transportMode} · {chk.durationMinutes} min · {chk.status}
-                      {chk.buddyContactName ? ` · Buddy: ${chk.buddyContactName}` : ''}
+                      {chk.buddyContactName ? ` · ${t('buddyPrefix')}: ${chk.buddyContactName}` : ''}
                     </p>
                   </div>
                   <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
@@ -181,11 +183,11 @@ export function HistoryView({
       {showShares && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold text-white">
-            Location shares ({locationShares.length})
+            {t('historySharesHeading', { count: locationShares.length })}
           </h2>
           {locationShares.length === 0 ? (
             <div className="abhaya-surface rounded-xl p-6 text-sm text-slate-400">
-              No location sharing sessions recorded yet.
+              {t('historyNoShares')}
             </div>
           ) : (
             <div className="divide-y divide-white/8 border-t border-b border-white/8">
@@ -215,11 +217,11 @@ export function HistoryView({
       {showActivity && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold text-white">
-            Recent activity ({activity.length})
+            {t('historyActivityHeading', { count: activity.length })}
           </h2>
           {activity.length === 0 ? (
             <div className="abhaya-surface rounded-xl p-6 text-sm text-slate-400">
-              No recent activity yet.
+              {t('historyNoActivity')}
             </div>
           ) : (
             <div className="divide-y divide-white/8 border-t border-b border-white/8">

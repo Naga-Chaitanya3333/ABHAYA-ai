@@ -104,11 +104,11 @@ export function SettingsView({
     setError('');
     setNotice('');
     if (fullName.trim().length < 1) {
-      setError('Please enter your full name.');
+      setError(t('authErrFullName'));
       return;
     }
     if (mobile.trim() && !isValidIndianMobile(mobile, false)) {
-      setError('Please enter a valid 10-digit Indian mobile number (+91, starting with 6–9).');
+      setError(t('authErrMobile'));
       return;
     }
     setSavingProfile(true);
@@ -120,7 +120,7 @@ export function SettingsView({
         district,
         state,
       });
-      setNotice('Profile details saved.');
+      setNotice(t('settingsProfileSaved'));
     } catch (err) {
       setError(formatFirestoreErrorForUser(err, 'Unable to save profile.'));
     } finally {
@@ -141,7 +141,7 @@ export function SettingsView({
         defaultCheckinMinutes,
         sosCountdownSeconds,
       });
-      setNotice('Safety and privacy preferences updated.');
+      setNotice(t('settingsPrivacySaved'));
     } catch (err) {
       setError(formatFirestoreErrorForUser(err, 'Unable to update preferences.'));
     } finally {
@@ -152,7 +152,7 @@ export function SettingsView({
   return (
     <div className="space-y-8">
       {onNavigate && (
-        <nav aria-label="Additional safety tools" className="md:hidden grid grid-cols-2 gap-2.5">
+        <nav aria-label={t('settingsAdditionalTools')} className="md:hidden grid grid-cols-2 gap-2.5">
           {(
             [
               ['checkin', t('navCheckin')],
@@ -178,7 +178,7 @@ export function SettingsView({
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold text-white">{t('settingsTitle')}</h1>
           <p className="text-sm text-slate-400 mt-1.5">
-            Control your language, India location details, SOS alert inclusions, and account.
+            {t('settingsSubtitle')}
           </p>
         </div>
         {isSignedIn ? (
@@ -233,10 +233,10 @@ export function SettingsView({
             <MailCheck className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-semibold text-white">
-                Verify your email to sync to the cloud
+                {t('settingsVerifyTitle')}
               </p>
               <p className="text-xs text-amber-200/90 mt-1">
-                Changes are kept locally on this device until your email address is verified.
+                {t('settingsVerifyDesc')}
               </p>
             </div>
           </div>
@@ -247,7 +247,7 @@ export function SettingsView({
                 setError('');
                 setNotice('');
                 void onResendVerification()
-                  .then(() => setNotice('Verification email sent. Check your inbox.'))
+                  .then(() => setNotice(t('settingsVerifySent')))
                   .catch((err) =>
                     setError(
                       err instanceof Error
@@ -258,7 +258,7 @@ export function SettingsView({
               }}
               className="min-h-[40px] px-4 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium"
             >
-              Resend link
+              {t('settingsResendLink')}
             </button>
             <button
               type="button"
@@ -268,7 +268,7 @@ export function SettingsView({
                 void onRefreshVerification()
                   .then((ok) =>
                     setNotice(
-                      ok ? 'Email verified! Cloud sync is active.' : 'Still awaiting verification.'
+                      ok ? t('settingsVerifyConfirmed') : t('settingsVerifyPending')
                     )
                   )
                   .catch((err) =>
@@ -281,7 +281,7 @@ export function SettingsView({
               }}
               className="min-h-[40px] px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-semibold"
             >
-              I verified
+              {t('settingsIVerified')}
             </button>
           </div>
         </div>
@@ -302,34 +302,38 @@ export function SettingsView({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
         <form onSubmit={handleProfileSubmit} className="abhaya-panel rounded-2xl p-6 space-y-5">
-          <h2 className="text-lg font-semibold text-white">Profile details</h2>
+          <h2 className="text-lg font-semibold text-white">{t('settingsProfileHeading')}</h2>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Full name</label>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              {t('authFullName')}
+            </label>
             <input
               type="text"
               required
               maxLength={FIELD_LIMITS.fullName}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Your name"
+              placeholder={t('authFullName')}
               className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">Email</label>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              {t('authEmail')}
+            </label>
             <input
               type="email"
               disabled
-              value={profile?.email || 'Local device mode'}
+              value={profile?.email || t('settingsLocalMode')}
               className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120]/60 border border-white/10 text-sm text-slate-400"
             />
           </div>
 
           <div>
             <label className="block text-xs font-medium text-slate-300 mb-1.5">
-              Indian mobile number (+91)
+              {t('authMobileIndia')}
             </label>
             <input
               type="tel"
@@ -344,7 +348,7 @@ export function SettingsView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                State / Union Territory
+                {t('authStateUt')}
               </label>
               <select
                 value={state}
@@ -359,7 +363,9 @@ export function SettingsView({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">District</label>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">
+                {t('authDistrict')}
+              </label>
               <select
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
@@ -375,13 +381,15 @@ export function SettingsView({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">City</label>
+            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+              {t('authCity')}
+            </label>
             <input
               type="text"
               maxLength={FIELD_LIMITS.city}
               value={city}
               onChange={(e) => setCity(e.target.value)}
-              placeholder="City or town"
+              placeholder={t('settingsCityPlaceholder')}
               className="w-full h-11 px-3.5 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
             />
           </div>
@@ -392,12 +400,12 @@ export function SettingsView({
             className="min-h-[44px] px-5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
-            <span>{savingProfile ? 'Saving...' : t('save')}</span>
+            <span>{savingProfile ? t('saving') : t('save')}</span>
           </button>
         </form>
 
         <form onSubmit={handlePrivacySubmit} className="abhaya-panel rounded-2xl p-6 space-y-5">
-          <h2 className="text-lg font-semibold text-white">Safety and privacy controls</h2>
+          <h2 className="text-lg font-semibold text-white">{t('settingsPrivacyHeading')}</h2>
 
           <div className="space-y-4">
             <label className="flex items-start gap-3 cursor-pointer">
@@ -409,10 +417,10 @@ export function SettingsView({
               />
               <span>
                 <span className="block text-sm font-medium text-white">
-                  Include live GPS link in SOS message
+                  {t('settingsShareLocTitle')}
                 </span>
                 <span className="block text-xs text-slate-400 mt-0.5">
-                  Automatically appends your latest map pin when generating alerts.
+                  {t('settingsShareLocDesc')}
                 </span>
               </span>
             </label>
@@ -426,10 +434,10 @@ export function SettingsView({
               />
               <span>
                 <span className="block text-sm font-medium text-white">
-                  Include Medical ID summary in SOS message
+                  {t('settingsShareMedTitle')}
                 </span>
                 <span className="block text-xs text-slate-400 mt-0.5">
-                  Adds blood group and key allergies to help responders assist faster.
+                  {t('settingsShareMedDesc')}
                 </span>
               </span>
             </label>
@@ -443,10 +451,10 @@ export function SettingsView({
               />
               <span>
                 <span className="block text-sm font-medium text-white">
-                  Automatically sound deterrent siren on SOS
+                  {t('settingsAutoSirenTitle')}
                 </span>
                 <span className="block text-xs text-slate-400 mt-0.5">
-                  Leave off if you prefer discreet silent alerts.
+                  {t('settingsAutoSirenDesc')}
                 </span>
               </span>
             </label>
@@ -455,32 +463,32 @@ export function SettingsView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-white/10">
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                SOS countdown (seconds)
+                {t('settingsCountdownLabel')}
               </label>
               <select
                 value={sosCountdownSeconds}
                 onChange={(e) => setSosCountdownSeconds(Number(e.target.value))}
                 className="w-full h-11 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
               >
-                <option value={0}>Instant (0s)</option>
-                <option value={3}>3 seconds (recommended)</option>
-                <option value={5}>5 seconds</option>
-                <option value={10}>10 seconds</option>
+                <option value={0}>{t('settingsCountdownInstant')}</option>
+                <option value={3}>{t('settingsCountdown3')}</option>
+                <option value={5}>{t('settingsCountdown5')}</option>
+                <option value={10}>{t('settingsCountdown10')}</option>
               </select>
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                Default check-in duration
+                {t('settingsDefaultCheckin')}
               </label>
               <select
                 value={defaultCheckinMinutes}
                 onChange={(e) => setDefaultCheckinMinutes(Number(e.target.value))}
                 className="w-full h-11 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-sm text-white"
               >
-                <option value={15}>15 minutes</option>
-                <option value={30}>30 minutes</option>
-                <option value={45}>45 minutes</option>
-                <option value={60}>60 minutes</option>
+                <option value={15}>{t('settingsMinutes', { minutes: 15 })}</option>
+                <option value={30}>{t('settingsMinutes', { minutes: 30 })}</option>
+                <option value={45}>{t('settingsMinutes', { minutes: 45 })}</option>
+                <option value={60}>{t('settingsMinutes', { minutes: 60 })}</option>
               </select>
             </div>
           </div>
@@ -491,7 +499,7 @@ export function SettingsView({
             className="min-h-[44px] px-5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium inline-flex items-center gap-2 transition-colors disabled:opacity-60"
           >
             <Save className="w-4 h-4" />
-            <span>{savingPrivacy ? 'Saving...' : t('save')}</span>
+            <span>{savingPrivacy ? t('saving') : t('save')}</span>
           </button>
         </form>
       </div>

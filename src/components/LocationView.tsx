@@ -293,7 +293,7 @@ export function LocationView({
         </div>
         {isWatching && (
           <span className="text-xs font-mono tabular-nums text-red-200 whitespace-nowrap">
-            GPS watch active
+            {t('gpsWatchActive')}
           </span>
         )}
       </div>
@@ -332,7 +332,7 @@ export function LocationView({
         <div className="lg:col-span-4 abhaya-panel rounded-2xl p-6 flex flex-col justify-between gap-5">
           <div className="space-y-4">
             <h2 className="text-base font-semibold text-white">
-              {activeShare ? 'Active journey details' : 'Set destination & contacts'}
+              {activeShare ? t('activeJourneyDetails') : t('setDestinationContacts')}
             </h2>
 
             {!activeShare && (
@@ -371,7 +371,7 @@ export function LocationView({
                         onClick={() => setDestination(null)}
                         className="text-slate-400 hover:text-white shrink-0"
                       >
-                        Clear
+                        {t('clear')}
                       </button>
                     </div>
                   )}
@@ -379,18 +379,18 @@ export function LocationView({
 
                 <div>
                   <label className="block text-xs font-medium text-slate-300 mb-1.5">
-                    Optional check-in reminder
+                    {t('reminderLabel')}
                   </label>
                   <select
                     value={reminderMinutes}
                     onChange={(e) => setReminderMinutes(Number(e.target.value))}
                     className="w-full h-10 px-3 rounded-lg bg-[#0B1120] border border-white/15 text-xs text-white"
                   >
-                    <option value={0}>No reminder</option>
-                    <option value={5}>Every 5 minutes</option>
-                    <option value={10}>Every 10 minutes</option>
-                    <option value={15}>Every 15 minutes</option>
-                    <option value={30}>Every 30 minutes</option>
+                    <option value={0}>{t('reminderNone')}</option>
+                    <option value={5}>{t('reminderMins', { minutes: 5 })}</option>
+                    <option value={10}>{t('reminderMins', { minutes: 10 })}</option>
+                    <option value={15}>{t('reminderMins', { minutes: 15 })}</option>
+                    <option value={30}>{t('reminderMins', { minutes: 30 })}</option>
                   </select>
                 </div>
 
@@ -424,7 +424,7 @@ export function LocationView({
 
             <dl className="divide-y divide-white/8 text-xs pt-2 border-t border-white/10">
               <div className="py-2 flex justify-between gap-3">
-                <dt className="text-slate-400">Coordinates</dt>
+                <dt className="text-slate-400">{t('coordinatesLabel')}</dt>
                 <dd className="font-mono tabular-nums text-white text-right">
                   {effectiveCoords
                     ? `${effectiveCoords.latitude.toFixed(5)}, ${effectiveCoords.longitude.toFixed(5)}`
@@ -432,20 +432,20 @@ export function LocationView({
                 </dd>
               </div>
               <div className="py-2 flex justify-between gap-3">
-                <dt className="text-slate-400">Accuracy</dt>
+                <dt className="text-slate-400">{t('accuracyLabel')}</dt>
                 <dd className="font-mono tabular-nums text-white">
                   {effectiveCoords ? `±${effectiveCoords.accuracy} m` : '—'}
                 </dd>
               </div>
               <div className="py-2 flex justify-between gap-3">
-                <dt className="text-slate-400">Last updated</dt>
+                <dt className="text-slate-400">{t('lastUpdatedLabel')}</dt>
                 <dd className="text-slate-200 text-right">
                   {effectiveCoords ? formatTimestamp(effectiveCoords.timestamp) : '—'}
                 </dd>
               </div>
               {activeShare && (
                 <div className="py-2 flex justify-between gap-3">
-                  <dt className="text-slate-400">Shared with</dt>
+                  <dt className="text-slate-400">{t('sharedWithLabel')}</dt>
                   <dd className="text-slate-200 text-right truncate">
                     {activeShare.sharedWithSummary || 'Personal'}
                   </dd>
@@ -486,7 +486,7 @@ export function LocationView({
                 className="min-h-[42px] rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                <span>Share</span>
+                <span>{t('share')}</span>
               </button>
               <button
                 type="button"
@@ -495,7 +495,7 @@ export function LocationView({
                 className="min-h-[42px] rounded-lg bg-white/10 hover:bg-white/15 disabled:opacity-40 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? t('copied') : 'Copy link'}</span>
+                <span>{copied ? t('copied') : t('copyLink')}</span>
               </button>
             </div>
 
@@ -552,7 +552,7 @@ export function LocationView({
 
         {locationShares.length === 0 ? (
           <p className="text-sm text-slate-400 py-4">
-            No location sharing sessions recorded yet.
+            {t('locationNoHistory')}
           </p>
         ) : (
           <div className="divide-y divide-white/8 border-b border-white/8">
@@ -571,7 +571,7 @@ export function LocationView({
                   </p>
                   {share.sharedWithSummary && (
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Shared with: {share.sharedWithSummary}
+                      {t('sharedWithLabel')}: {share.sharedWithSummary}
                     </p>
                   )}
                 </div>
@@ -582,7 +582,7 @@ export function LocationView({
                     rel="noreferrer"
                     className="text-xs text-violet-300 hover:text-violet-200 inline-flex items-center gap-1"
                   >
-                    <span>Map</span>
+                    <span>{t('viewMap')}</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                   <button
