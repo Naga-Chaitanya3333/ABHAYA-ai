@@ -14,3 +14,19 @@ createRoot(document.getElementById('root')!).render(
     </LanguageProvider>
   </ErrorBoundary>
 );
+
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  const isLocalhost =
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1' ||
+    window.location.hostname === '[::1]';
+  if (window.isSecureContext || isLocalhost) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+        .catch(() => {
+          // Service worker registration is optional; core app remains functional.
+        });
+    });
+  }
+}

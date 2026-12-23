@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import { ALL_INDIA_STATE_NAMES, getDistrictsForState } from '../data/indiaLocations';
 import { SUPPORTED_LANGUAGES, type LanguageCode } from '../i18n/languages';
-import { AbhayaShieldIllustration } from './SafetyIllustrations';
+import { AbhayaLogo } from './AbhayaLogo';
 
 interface OnboardingModalProps {
   initialState: string;
@@ -45,7 +45,7 @@ export function OnboardingModal({
         </button>
 
         <div className="flex flex-col items-center text-center gap-3">
-          <AbhayaShieldIllustration className="w-20 h-20" />
+          <AbhayaLogo size={64} />
           <div>
             <h2 className="text-2xl font-semibold text-white">{t('onboardingTitle')}</h2>
             <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">

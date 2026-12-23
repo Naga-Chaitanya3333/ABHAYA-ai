@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#040B1A" />
+    <title>ABHAYA — Offline</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        min-height: 100vh;
+        background: #040b1a;
+        color: #f8fafc;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .card {
+        width: 100%;
+        max-width: 440px;
+        background: #131c31;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 20px;
+        padding: 28px 24px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 18px;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .brand img { width: 32px; height: 32px; border-radius: 8px; }
+      h1 { font-size: 22px; line-height: 1.25; margin-bottom: 10px; }
+      p { font-size: 14px; line-height: 1.55; color: #94a3b8; margin-bottom: 20px; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+      a.helpline {
+        display: flex;
+        flex-direction: column;
+        text-decoration: none;
+        background: #1b2742;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        padding: 12px 14px;
+        color: #f8fafc;
+      }
+      a.helpline.primary {
+        grid-column: 1 / -1;
+        background: #dc2626;
+        border-color: #ef4444;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .num { font-size: 20px; font-weight: 700; font-family: ui-monospace, monospace; }
+      .lbl { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+      a.helpline.primary .lbl { color: #fee2e2; margin-top: 0; font-size: 14px; font-weight: 600; }
+      button {
+        width: 100%;
+        min-height: 46px;
+        border: none;
+        border-radius: 10px;
+        background: #7c3aed;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .note { font-size: 12px; color: #64748b; margin-top: 14px; margin-bottom: 0; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="brand">
+        <img src="/favicon.svg" alt="ABHAYA icon" />
+        <span>ABHAYA</span>
+      </div>
+      <h1>You are currently offline</h1>
+      <p>
+        Sign-in, cloud contacts, AI Guardian, and live maps need an internet connection.
+        For immediate emergencies in India, you can still dial official helplines over your mobile network.
+      </p>
+      <div class="grid">
+        <a class="helpline primary" href="tel:112">
+          <span class="lbl">Call India Emergency (ERSS)</span>
+          <span class="num">112</span>
+        </a>
+        <a class="helpline" href="tel:181">
+          <span class="num">181</span>
+          <span class="lbl">Women Helpline</span>
+        </a>
+        <a class="helpline" href="tel:1091">
+          <span class="num">1091</span>
+          <span class="lbl">Women Police</span>
+        </a>
+        <a class="helpline" href="tel:108">
+          <span class="num">108</span>
+          <span class="lbl">Ambulance</span>
+        </a>
+        <a class="helpline" href="tel:1098">
+          <span class="num">1098</span>
+          <span class="lbl">Childline</span>
+        </a>
+      </div>
+      <button type="button" onclick="window.location.reload()">Try Reconnecting</button>
+      <p class="note">
+        For your privacy, ABHAYA does not cache personal contacts, medical records, or account data in the browser service worker.
+      </p>
+    </main>
+  </body>
+</html>

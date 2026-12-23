@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ABHAYA SOS</string>
-    <string name="app_subtitle">Native Android Emergency Companion</string>
+    <string name="app_name">ABHAYA</string>
+    <string name="app_subtitle">Your Safety. Your Voice. Your Power.</string>
     <string name="tile_label">ABHAYA SOS</string>
     <string name="tile_subtitle">5s countdown</string>
     <string name="widget_label">ABHAYA 1-Tap SOS</string>

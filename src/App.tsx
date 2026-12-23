@@ -8,6 +8,8 @@ import {
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AbhayaLogo } from './components/AbhayaLogo';
 import { DashboardView } from './components/DashboardView';
+import { OfflineIndicator } from './components/OfflineIndicator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 
 const AuthModal = lazy(() =>
   import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
@@ -1168,10 +1170,12 @@ export default function App() {
           <button
             type="button"
             onClick={() => setSection('dashboard')}
-            className="flex items-center gap-2.5 text-lg font-display font-bold tracking-tight text-white whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex items-center gap-2.5 text-lg font-display font-bold tracking-wider whitespace-nowrap shrink-0 cursor-pointer group"
           >
-            <AbhayaLogo size={26} />
-            <span>{t('appName')}</span>
+            <AbhayaLogo size={32} className="transition-transform group-hover:scale-105" />
+            <span className="bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
+              {t('appName')}
+            </span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6" aria-label="Primary">
@@ -1196,7 +1200,8 @@ export default function App() {
             })}
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="header" />
             {user ? (
               <button
                 type="button"
@@ -1546,6 +1551,8 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      <OfflineIndicator />
     </div>
   );
 }

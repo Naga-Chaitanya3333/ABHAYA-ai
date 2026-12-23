@@ -11,11 +11,13 @@
     "Noto Sans Meetei Mayek", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-navy-950: #070b14;
-  --color-navy-900: #0b1120;
-  --color-navy-850: #0f172a;
-  --color-navy-800: #131c31;
-  --color-navy-700: #1c2742;
+  --color-navy-950: #040b1a;
+  --color-navy-900: #081124;
+  --color-navy-850: #0d1730;
+  --color-navy-800: #121f3d;
+  --color-navy-700: #1b2c52;
+  --color-silver-100: #f8fafc;
+  --color-silver-300: #cbd5e1;
   --color-emergency-600: #dc2626;
   --color-emergency-500: #ef4444;
   --color-emergency-400: #f87171;

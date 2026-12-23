@@ -23,8 +23,9 @@ import type {
 } from '../types/safety';
 import { resolvePrimaryContactSlots } from '../utils/contactSlots';
 import { formatDuration, formatRelativeTime } from '../utils/validation';
+import { AbhayaLogo } from './AbhayaLogo';
 
-const HERO_BANNER_SRC = '/src/assets/images/haven_hero_calm_1797961085350.jpg';
+const HERO_BANNER_SRC = '/assets/aistudio/ABHAYA__Your_Safety__Your_Power_e5537d9e.png';
 
 interface DashboardViewProps {
   profile: UserProfile | null;
@@ -70,32 +71,45 @@ export function DashboardView({
 
   return (
     <div className="space-y-8">
-      {/* Hero Welcome Split with Measured Scrim */}
-      <section className="relative rounded-2xl overflow-hidden border border-white/10 min-h-[250px] flex items-center">
+      {/* Hero Welcome Split with Official ABHAYA Branding */}
+      <section className="relative rounded-2xl overflow-hidden border border-slate-300/15 min-h-[270px] flex items-center bg-[#040B1A] shadow-2xl shadow-black/40">
         <img
           src={HERO_BANNER_SRC}
-          alt="Well-lit urban avenue at dusk"
-          referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover"
+          alt="ABHAYA — Your Safety. Your Voice. Your Power."
+          className="absolute inset-0 w-full h-full object-cover object-[56%_28%] opacity-90"
           onError={(e) => {
             e.currentTarget.style.display = 'none';
           }}
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0B1120] via-[#0B1120]/88 to-[#0B1120]/55" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#040B1A] via-[#040B1A]/85 to-[#040B1A]/40" />
+        <div className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-red-600/80 via-slate-200/35 to-transparent" />
 
         <div className="relative z-10 w-full p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-8 space-y-3">
-            <p className="text-xs font-medium text-violet-300 tracking-wide">
-              {isSignedIn
-                ? `${t('heroWelcomeBack')}${profile?.city ? ` · ${profile.city}, ${profile.state || 'India'}` : ''}`
-                : t('heroKicker')}
-            </p>
+            <div className="inline-flex items-center gap-2.5">
+              <AbhayaLogo size={34} />
+              <div className="flex flex-col">
+                <span className="text-xs font-display font-bold tracking-[0.22em] bg-gradient-to-r from-white to-slate-300 bg-clip-text text-transparent">
+                  ABHAYA
+                </span>
+                <span className="text-[11px] font-medium text-slate-300">
+                  {isSignedIn
+                    ? `${t('heroWelcomeBack')}${profile?.city ? ` · ${profile.city}, ${profile.state || 'India'}` : ''}`
+                    : 'India Personal Safety Network'}
+                </span>
+              </div>
+            </div>
             <h1 className="text-3xl sm:text-4xl font-semibold text-white leading-tight max-w-2xl">
-              {isSignedIn
-                ? `${t('heroReadyPrefix')} ${firstName}.`
-                : t('tagline')}
+              {isSignedIn ? (
+                `${t('heroReadyPrefix')} ${firstName}.`
+              ) : (
+                <>
+                  Your Safety. Your Voice.{' '}
+                  <span className="text-red-500">Your Power.</span>
+                </>
+              )}
             </h1>
-            <p className="text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
+            <p className="text-sm sm:text-base text-slate-200/90 max-w-xl leading-relaxed">
               {activeSos ? t('heroActiveSosDescription') : t('heroDescription')}
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-2">

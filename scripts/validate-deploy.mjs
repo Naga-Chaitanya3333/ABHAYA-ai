@@ -119,15 +119,48 @@ check(exists('dist'), 'Missing dist/ directory — run npm run build:client firs
 check(exists('dist/index.html'), 'Missing dist/index.html');
 check(exists('dist/_headers'), 'Missing dist/_headers');
 check(exists('dist/favicon.svg'), 'Missing dist/favicon.svg');
+check(exists('dist/favicon-32x32.png'), 'Missing dist/favicon-32x32.png');
+check(exists('dist/favicon-16x16.png'), 'Missing dist/favicon-16x16.png');
+check(exists('dist/assets/aistudio/ABHAYA__Your_Safety__Your_Power_e5537d9e.png'), 'Missing official ABHAYA banner asset in dist/');
+check(exists('dist/manifest.webmanifest'), 'Missing dist/manifest.webmanifest');
+check(exists('dist/sw.js'), 'Missing dist/sw.js');
+check(exists('dist/offline.html'), 'Missing dist/offline.html');
+check(exists('dist/apple-touch-icon.png'), 'Missing dist/apple-touch-icon.png');
+check(exists('dist/pwa-192x192.png'), 'Missing dist/pwa-192x192.png');
+check(exists('dist/pwa-512x512.png'), 'Missing dist/pwa-512x512.png');
+check(exists('dist/pwa-maskable-192x192.png'), 'Missing dist/pwa-maskable-192x192.png');
+check(exists('dist/pwa-maskable-512x512.png'), 'Missing dist/pwa-maskable-512x512.png');
 check(
   !exists('dist/_redirects'),
   'Conflicting dist/_redirects found (not needed with Workers not_found_handling = "single-page-application")'
 );
 
+if (exists('dist/manifest.webmanifest')) {
+  try {
+    const manifest = JSON.parse(readText('dist/manifest.webmanifest'));
+    check(manifest.name === 'ABHAYA', 'dist/manifest.webmanifest name must be "ABHAYA"');
+    check(
+      typeof manifest.short_name === 'string' && manifest.short_name.length > 0 && manifest.short_name.length <= 12,
+      'dist/manifest.webmanifest short_name must be 1–12 characters'
+    );
+    check(manifest.display === 'standalone', 'dist/manifest.webmanifest display must be "standalone"');
+    check(Array.isArray(manifest.icons) && manifest.icons.length >= 2, 'dist/manifest.webmanifest missing required icons');
+    for (const icon of manifest.icons ?? []) {
+      const iconPath = path.join('dist', String(icon.src || '').replace(/^\//, ''));
+      check(exists(iconPath), `Manifest icon missing from dist/: ${icon.src}`);
+      check(icon.purpose !== 'any maskable', `Manifest icon must keep purpose "any" separate from "maskable": ${icon.src}`);
+    }
+  } catch {
+    errors.push('dist/manifest.webmanifest is not valid JSON');
+  }
+}
+
 if (exists('dist/index.html')) {
   const html = readText('dist/index.html');
   check(html.includes('id="root"'), 'dist/index.html missing #root mount node');
   check(html.includes('favicon.svg'), 'dist/index.html missing favicon.svg reference');
+  check(html.includes('manifest.webmanifest'), 'dist/index.html missing manifest.webmanifest link');
+  check(html.includes('apple-touch-icon.png'), 'dist/index.html missing apple-touch-icon.png link');
   check(!html.includes('My Google AI Studio App'), 'dist/index.html still contains default placeholder title');
   check(/\/assets\/[^"']+\.js/.test(html), 'dist/index.html missing bundled JS asset reference');
 }

@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="abhaya_bg">#0B1120</color>
-    <color name="abhaya_surface">#131C31</color>
-    <color name="abhaya_surface_alt">#1B2742</color>
+    <color name="abhaya_bg">#060D1F</color>
+    <color name="abhaya_surface">#0E172E</color>
+    <color name="abhaya_surface_alt">#162340</color>
     <color name="abhaya_red">#DC2626</color>
+    <color name="abhaya_red_bright">#EF4444</color>
     <color name="abhaya_red_dark">#7F1D1D</color>
-    <color name="abhaya_accent">#A78BFA</color>
-    <color name="abhaya_accent_deep">#7C3AED</color>
-    <color name="abhaya_text">#F1F5F9</color>
+    <color name="abhaya_accent">#E2E8F0</color>
+    <color name="abhaya_accent_deep">#1E3A8A</color>
+    <color name="abhaya_text">#F8FAFC</color>
     <color name="abhaya_text_muted">#94A3B8</color>
-    <color name="abhaya_border">#24324D</color>
+    <color name="abhaya_border">#243454</color>
 </resources>

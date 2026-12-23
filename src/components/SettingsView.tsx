@@ -9,6 +9,7 @@ import {
 } from '../data/indiaLocations';
 import type { NavSection, UserProfile } from '../types/safety';
 import { FIELD_LIMITS, formatFirestoreErrorForUser } from '../utils/validation';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
   profile: UserProfile | null;
@@ -223,6 +224,8 @@ export function SettingsView({
           {t('changeLanguage')}
         </button>
       </section>
+
+      <PWAInstallButton variant="card" />
 
       {isSignedIn && !isVerified && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-950/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

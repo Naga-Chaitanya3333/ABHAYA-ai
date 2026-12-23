@@ -182,25 +182,38 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
       aria-modal="true"
       aria-label="ABHAYA account authentication"
     >
-      <div className="abhaya-panel w-full max-w-xl rounded-2xl p-6 sm:p-8 my-auto relative shadow-2xl shadow-black/50">
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close sign in dialog"
-          className="absolute top-4 right-4 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
-        >
-          <X className="w-5 h-5" />
-        </button>
+      <div className="abhaya-panel w-full max-w-xl rounded-2xl overflow-hidden my-auto relative shadow-2xl shadow-black/60 border border-slate-300/15">
+        <div className="relative h-28 sm:h-32 w-full overflow-hidden bg-[#040B1A]">
+          <img
+            src="/assets/aistudio/ABHAYA__Your_Safety__Your_Power_e5537d9e.png"
+            alt=""
+            aria-hidden="true"
+            className="w-full h-full object-cover object-[50%_26%] opacity-85"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0D162B] via-[#040B1A]/55 to-[#040B1A]/25" />
+          <div className="absolute inset-x-0 bottom-0 h-[1px] bg-gradient-to-r from-transparent via-red-500/70 to-transparent" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close sign in dialog"
+            className="absolute top-3 right-3 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg bg-[#040B1A]/65 backdrop-blur-sm text-slate-200 hover:text-white hover:bg-[#040B1A]/90 border border-white/10 transition-colors"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-        <div className="flex items-center gap-3 mb-6">
-          <AbhayaLogo size={32} />
+        <div className="p-6 sm:p-8 pt-4">
+        <div className="flex items-center gap-3.5 mb-5">
+          <AbhayaLogo size={42} />
           <div>
             <h2 className="text-xl font-semibold text-white leading-tight">
-              {mode === 'login' && 'Sign in to ABHAYA 2.0'}
-              {mode === 'register' && 'Create your safety account'}
+              {mode === 'login' && 'Sign in to ABHAYA'}
+              {mode === 'register' && 'Create your ABHAYA account'}
               {mode === 'forgot' && 'Reset your password'}
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">Your Safety. Your Voice. Your Power.</p>
+            <p className="text-xs text-slate-200 mt-0.5 font-medium tracking-wide">
+              Your Safety. Your Voice. <span className="text-red-400 font-semibold">Your Power.</span>
+            </p>
           </div>
         </div>
 
@@ -529,6 +542,7 @@ export function AuthModal({ initialMode = 'login', onClose, onSuccess }: AuthMod
           Emergency SOS, loud siren, fake call, and India helplines (112, 181, 1091) remain
           accessible without signing in.
         </p>
+        </div>
       </div>
     </div>
   );
