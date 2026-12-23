@@ -19,6 +19,10 @@ interface SafetyAnalyticsChartProps {
   locationShares: LocationShareRecord[];
   title: string;
   emptyLabel: string;
+  sosLabel?: string;
+  checkinsLabel?: string;
+  sharesLabel?: string;
+  locale?: string;
 }
 
 export function SafetyAnalyticsChart({
@@ -27,13 +31,17 @@ export function SafetyAnalyticsChart({
   locationShares,
   title,
   emptyLabel,
+  sosLabel = 'SOS alerts',
+  checkinsLabel = 'Check-ins',
+  sharesLabel = 'Location shares',
+  locale = 'en-IN',
 }: SafetyAnalyticsChartProps) {
   const days: { key: string; label: string; sos: number; checkins: number; shares: number }[] = [];
   const now = new Date();
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const label = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    const label = d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
     days.push({ key, label, sos: 0, checkins: 0, shares: 0 });
   }
 
@@ -62,9 +70,9 @@ export function SafetyAnalyticsChart({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-white">{title}</h2>
         <div className="flex items-center gap-4 text-xs text-slate-400">
-          <span>SOS alerts</span>
-          <span>Check-ins</span>
-          <span>Location shares</span>
+          <span>{sosLabel}</span>
+          <span>{checkinsLabel}</span>
+          <span>{sharesLabel}</span>
         </div>
       </div>
 
@@ -96,9 +104,9 @@ export function SafetyAnalyticsChart({
                   color: '#F8FAFC',
                 }}
               />
-              <Bar dataKey="checkins" name="Check-ins" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="shares" name="Location shares" fill="#0EA5E9" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="sos" name="SOS alerts" fill="#EF4444" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="checkins" name={checkinsLabel} fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="shares" name={sharesLabel} fill="#0EA5E9" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="sos" name={sosLabel} fill="#EF4444" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

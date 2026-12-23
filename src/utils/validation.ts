@@ -171,7 +171,7 @@ export function formatFirestoreErrorForUser(error: unknown, fallback: string): s
   }
   const lower = rawMessage.toLowerCase();
   if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
-    return 'You do not have permission to modify these contacts. Please sign in with a verified account and try again.';
+    return 'You do not have permission to modify these records. Please sign in with a verified account and try again.';
   }
   if (lower.includes('quota') || lower.includes('resource-exhausted')) {
     return 'Cloud storage daily quota has been reached. Please try again tomorrow (resets midnight Pacific). Emergency SOS and 112 remain available.';
@@ -185,10 +185,10 @@ export function formatFirestoreErrorForUser(error: unknown, fallback: string): s
     return 'Unable to reach cloud storage right now. Check your internet connection and try again.';
   }
   if (lower.includes('unauthenticated')) {
-    return 'Your session expired. Please sign in again to manage synced contacts.';
+    return 'Your session expired. Please sign in again to manage synced data.';
   }
   if (lower.includes('not-found')) {
-    return 'This contact no longer exists in cloud storage. Please refresh and try again.';
+    return 'This record no longer exists in cloud storage. Please refresh and try again.';
   }
   if (!rawMessage.trim() || rawMessage.trim().startsWith('{')) {
     return fallback;
@@ -250,22 +250,31 @@ export function formatOsmEmbedUrl(latitude: number, longitude: number): string {
   return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${latitude.toFixed(6)}%2C${longitude.toFixed(6)}`;
 }
 
-export function formatRelativeTime(timestampMs: number): string {
+export function formatRelativeTime(timestampMs: number, locale = 'en-IN'): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - timestampMs) / 1000));
-  if (diffSec < 60) return 'Just now';
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  return new Date(timestampMs).toLocaleDateString('en-IN', {
+  try {
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    if (diffSec < 60) return rtf.format(0, 'second');
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return rtf.format(-diffMin, 'minute');
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return rtf.format(-diffHr, 'hour');
+  } catch {
+    if (diffSec < 60) return 'Just now';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+  }
+  return new Date(timestampMs).toLocaleDateString(locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   });
 }
 
-export function formatTimestamp(timestampMs: number): string {
-  return new Date(timestampMs).toLocaleString('en-IN', {
+export function formatTimestamp(timestampMs: number, locale = 'en-IN'): string {
+  return new Date(timestampMs).toLocaleString(locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',

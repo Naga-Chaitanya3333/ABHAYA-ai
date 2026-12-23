@@ -345,7 +345,7 @@ export function DashboardView({
                     </p>
                   </div>
                   <span className="text-xs text-slate-500 whitespace-nowrap shrink-0 tabular-nums">
-                    {formatRelativeTime(item.createdAtMs)}
+                    {formatRelativeTime(item.createdAtMs, languageMeta.bcp47)}
                   </span>
                 </div>
               ))}

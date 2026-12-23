@@ -144,11 +144,7 @@ const RATE_LIMIT_MAX_REQUESTS = 20;
 const rateBuckets = new Map<string, number[]>();
 
 function getClientKey(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.length > 0) {
-    return forwarded.split(',')[0].trim();
-  }
-  return req.socket.remoteAddress || 'unknown';
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 function checkRateLimit(clientKey: string): { allowed: boolean; retryAfterSeconds: number } {
@@ -401,7 +397,11 @@ async function createServer() {
     });
   });
 
-  app.get('/api/guardian', (_req: Request, res: Response) => {
+  app.all('/api/guardian', (req: Request, res: Response, next) => {
+    if (req.method === 'POST') {
+      next();
+      return;
+    }
     res.setHeader('Allow', 'POST');
     res.status(405).json({
       code: 'method_not_allowed',
@@ -614,7 +614,7 @@ async function createServer() {
         res.status(503).json({
           code: 'auth_key',
           error:
-            'AI Guardian credentials need review in Settings > Secrets. Emergency SOS and 112 remain fully available.',
+            'AI Guardian credentials need review in server environment configuration. Emergency SOS and 112 remain fully available.',
         });
         return;
       }
@@ -629,6 +629,13 @@ async function createServer() {
     }
   });
 
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({
+      code: 'not_found',
+      error: 'API endpoint not found.',
+    });
+  });
+
   // Mount Vite middleware in development, static dist files in production
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
@@ -641,17 +648,28 @@ async function createServer() {
     });
     app.use(vite.middlewares);
   } else {
-    app.use((_req, res, next) => {
+    app.use((req, res, next) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
       res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
       res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(self), camera=()');
+      if (req.path === '/sw.js') {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      } else if (req.path === '/index.html' || req.path === '/offline.html' || req.path === '/') {
+        res.setHeader('Cache-Control', 'no-cache');
+      } else if (req.path.startsWith('/assets/')) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
       next();
     });
     const distPath = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
+      app.use(express.static(distPath, { index: 'index.html' }));
+      app.get('/assets/*', (_req: Request, res: Response) => {
+        res.status(404).type('text/plain').send('Asset not found');
+      });
       app.get('*', (_req: Request, res: Response) => {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(path.join(distPath, 'index.html'));
       });
     }

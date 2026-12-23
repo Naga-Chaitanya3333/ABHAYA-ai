@@ -750,7 +750,7 @@ export function GuardianView({
                       <div className="max-w-[85%] rounded-2xl bg-violet-600/25 border border-violet-400/35 px-4 py-3 text-sm text-white leading-relaxed">
                         <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                         <p className="text-[10px] text-violet-200/80 mt-1.5 text-end tabular-nums">
-                          {formatRelativeTime(msg.createdAtMs)}
+                          {formatRelativeTime(msg.createdAtMs, languageMeta.bcp47)}
                         </p>
                       </div>
                     </div>
@@ -1032,7 +1032,7 @@ export function GuardianView({
                   <p className="text-[11px] text-slate-400">
                     {shareLocationWithAi
                       ? effectiveLocation
-                        ? `${isUsingLastKnown ? t('lastKnownLocation') : t('gpsReady')} ±${effectiveLocation.accuracy}m (${formatRelativeTime(effectiveLocation.timestamp)})`
+                        ? `${isUsingLastKnown ? t('lastKnownLocation') : t('gpsReady')} ±${effectiveLocation.accuracy}m (${formatRelativeTime(effectiveLocation.timestamp, languageMeta.bcp47)})`
                         : locationStatus === 'requesting' || locationStatus === 'locating'
                           ? t('guardianConsentLocRequesting')
                           : t('guardianConsentLocUnavailable')
@@ -1075,7 +1075,7 @@ export function GuardianView({
                   {effectiveLocation.latitude.toFixed(5)}, {effectiveLocation.longitude.toFixed(5)} ·
                   ±{effectiveLocation.accuracy}m
                 </p>
-                <p className="text-slate-500">{formatTimestamp(effectiveLocation.timestamp)}</p>
+                <p className="text-slate-500">{formatTimestamp(effectiveLocation.timestamp, languageMeta.bcp47)}</p>
                 <a
                   href={formatMapsUrl(effectiveLocation.latitude, effectiveLocation.longitude)}
                   target="_blank"

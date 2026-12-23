@@ -90,7 +90,7 @@ export function SosModule({
   onCancelFakeCall,
   onManageContacts,
 }: SosModuleProps) {
-  const { t } = useLanguage();
+  const { languageMeta, t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [isOnline, setIsOnline] = useState(
@@ -294,7 +294,7 @@ export function SosModule({
                   <ShieldAlert className="w-10 h-10 text-white mb-1.5" />
                   <span className="text-xl font-display font-bold text-white">SOS</span>
                   <span className="text-[11px] font-mono tabular-nums text-red-100 mt-1">
-                    {formatTimestamp(activeSos.createdAtMs).split(',')[1]?.trim() || 'Live'}
+                    {formatTimestamp(activeSos.createdAtMs, languageMeta.bcp47).split(',')[1]?.trim() || 'Live'}
                   </span>
                 </div>
                 <p className="text-xs text-red-100 mt-4 max-w-xs leading-relaxed">
@@ -412,7 +412,7 @@ export function SosModule({
                   <span className="font-mono tabular-nums">
                     {isLastKnownLocation ? t('sosLastKnownPrefix') : ''}
                     {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · ±{location.accuracy}m
-                    {isLastKnownLocation ? ` (${formatTimestamp(location.timestamp)})` : ''}
+                    {isLastKnownLocation ? ` (${formatTimestamp(location.timestamp, languageMeta.bcp47)})` : ''}
                   </span>
                 ) : (
                   <span>

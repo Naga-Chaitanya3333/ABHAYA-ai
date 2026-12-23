@@ -27,7 +27,7 @@ export function HistoryView({
   activity,
   onResolveAlert,
 }: HistoryViewProps) {
-  const { t } = useLanguage();
+  const { languageMeta, t } = useLanguage();
   const [tab, setTab] = useState<HistoryTab>('all');
 
   const showSos = tab === 'all' || tab === 'sos';
@@ -76,6 +76,10 @@ export function HistoryView({
         locationShares={locationShares}
         title={t('analyticsTitle')}
         emptyLabel={t('analyticsEmpty')}
+        sosLabel={t('navSos')}
+        checkinsLabel={t('navCheckin')}
+        sharesLabel={t('navLocation')}
+        locale={languageMeta.bcp47}
       />
 
       {showSos && (
@@ -103,7 +107,7 @@ export function HistoryView({
                   >
                     <div className="space-y-1 min-w-0">
                       <p className="text-sm font-semibold text-white">
-                        {statusLabel} · {formatTimestamp(alert.createdAtMs)}
+                        {statusLabel} · {formatTimestamp(alert.createdAtMs, languageMeta.bcp47)}
                       </p>
                       <p className="text-xs text-slate-300 leading-relaxed">
                         {alert.addressNote || 'Emergency SOS triggered'}
@@ -171,7 +175,7 @@ export function HistoryView({
                     </p>
                   </div>
                   <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                    {formatTimestamp(chk.createdAtMs)}
+                    {formatTimestamp(chk.createdAtMs, languageMeta.bcp47)}
                   </span>
                 </div>
               ))}
@@ -205,7 +209,7 @@ export function HistoryView({
                     </p>
                   </div>
                   <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                    {formatTimestamp(s.createdAtMs)}
+                    {formatTimestamp(s.createdAtMs, languageMeta.bcp47)}
                   </span>
                 </div>
               ))}
@@ -235,7 +239,7 @@ export function HistoryView({
                     <p className="text-xs text-slate-400 mt-0.5">{item.detail}</p>
                   </div>
                   <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                    {formatTimestamp(item.createdAtMs)}
+                    {formatTimestamp(item.createdAtMs, languageMeta.bcp47)}
                   </span>
                 </div>
               ))}

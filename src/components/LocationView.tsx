@@ -72,7 +72,7 @@ export function LocationView({
   onDeleteShare,
   onClearShareHistory,
 }: LocationViewProps) {
-  const { t } = useLanguage();
+  const { languageMeta, t } = useLanguage();
   const [copied, setCopied] = useState(false);
   const trustedContacts = useMemo(
     () => contacts.filter((c) => !isEmergencyServiceContact(c)),
@@ -133,15 +133,15 @@ export function LocationView({
       `ABHAYA 2.0 Live Location (${activeShare ? 'Journey Active' : 'Current Pin'}):`,
       `Maps: ${mapsUrl}`,
       `OpenStreetMap: ${osmUrl}`,
-      `Accuracy: ±${effectiveCoords.accuracy}m · Updated: ${formatTimestamp(effectiveCoords.timestamp)}`,
+      `Accuracy: ±${effectiveCoords.accuracy}m · Updated: ${formatTimestamp(effectiveCoords.timestamp, languageMeta.bcp47)}`,
     ];
     if (activeDestination?.name) {
       parts.push(`Destination: ${activeDestination.name}`);
     }
     return parts.join('\n');
-  }, [activeDestination, activeShare, effectiveCoords, mapsUrl, osmUrl]);
+  }, [activeDestination, activeShare, effectiveCoords, languageMeta.bcp47, mapsUrl, osmUrl]);
 
-  const arrivedSafeMessage = `ABHAYA 2.0: I have arrived safely${activeShare?.destinationName ? ` at ${activeShare.destinationName}` : ''}. Location sharing has now ended. (${formatTimestamp(Date.now())})`;
+  const arrivedSafeMessage = `ABHAYA 2.0: I have arrived safely${activeShare?.destinationName ? ` at ${activeShare.destinationName}` : ''}. Location sharing has now ended. (${formatTimestamp(Date.now(), languageMeta.bcp47)})`;
 
   const toggleContact = (id: string) => {
     userToggledContactsRef.current = true;
@@ -440,7 +440,7 @@ export function LocationView({
               <div className="py-2 flex justify-between gap-3">
                 <dt className="text-slate-400">{t('lastUpdatedLabel')}</dt>
                 <dd className="text-slate-200 text-end">
-                  {effectiveCoords ? formatTimestamp(effectiveCoords.timestamp) : '—'}
+                  {effectiveCoords ? formatTimestamp(effectiveCoords.timestamp, languageMeta.bcp47) : '—'}
                 </dd>
               </div>
               {activeShare && (
@@ -567,7 +567,7 @@ export function LocationView({
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
                     {share.latitude.toFixed(5)}, {share.longitude.toFixed(5)} · ±{share.accuracy}m ·{' '}
-                    {formatTimestamp(share.createdAtMs)}
+                    {formatTimestamp(share.createdAtMs, languageMeta.bcp47)}
                   </p>
                   {share.sharedWithSummary && (
                     <p className="text-xs text-slate-500 mt-0.5">
@@ -588,7 +588,7 @@ export function LocationView({
                   <button
                     type="button"
                     onClick={() => void onDeleteShare(share.id)}
-                    aria-label="Delete session"
+                    aria-label={t('remove')}
                     className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-300"
                   >
                     <Trash2 className="w-4 h-4" />

@@ -343,7 +343,7 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
   };
   try {
     const rawBody = await request.text();
-    if (rawBody.length > MAX_BODY_BYTES) {
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
       return jsonResponse(
         {
           code: 'invalid_input',

@@ -516,7 +516,7 @@ export function ContactsView({
           <button
             type="button"
             onClick={() => setActionError('')}
-            aria-label="Dismiss error"
+            aria-label={t('dismiss')}
             className="text-red-200 hover:text-white"
           >
             <X className="w-4 h-4" />
@@ -534,7 +534,7 @@ export function ContactsView({
           <button
             type="button"
             onClick={() => setStatusNotice('')}
-            aria-label="Dismiss notice"
+            aria-label={t('dismiss')}
             className="text-emerald-200 hover:text-white"
           >
             <X className="w-4 h-4" />
@@ -583,7 +583,7 @@ export function ContactsView({
           ))}
         </section>
       ) : (
-      <section aria-label="Primary emergency contact slots" className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+      <section aria-label={t('sosPrimaryContactsHeading')} className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
         {PRIMARY_SLOT_CONFIG.map((meta) => {
           const contact = slotMap[meta.slot];
           const isEmergency = isEmergencyServiceContact(contact);
@@ -830,7 +830,7 @@ export function ContactsView({
             <button
               type="button"
               onClick={closeForm}
-              aria-label="Close contact form"
+              aria-label={t('dismiss')}
               className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-400 hover:text-white"
             >
               <X className="w-5 h-5" />
@@ -860,10 +860,10 @@ export function ContactsView({
               >
                 <div className="flex items-center gap-2 font-semibold text-sm">
                   <ShieldAlert className="w-4 h-4 text-red-400" />
-                  <span>India Emergency Helpline 112</span>
+                  <span>{t('sosOfficialService')} — 112</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                  Official 24×7 toll-free ERSS number (Police, Fire, Ambulance). Clearly tagged as an emergency service.
+                  {t('contactsOfficialNote')}
                 </p>
               </button>
 
@@ -889,10 +889,10 @@ export function ContactsView({
               >
                 <div className="flex items-center gap-2 font-semibold text-sm">
                   <UserPlus className="w-4 h-4 text-violet-300" />
-                  <span>Additional Trusted Person</span>
+                  <span>{t('contactsTypeTrusted')}</span>
                 </div>
                 <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                  Save a third family member, friend, guardian, or colleague with an Indian phone number.
+                  {t('contactsSlotHint')}
                 </p>
               </button>
             </div>

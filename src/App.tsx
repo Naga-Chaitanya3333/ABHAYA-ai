@@ -218,6 +218,8 @@ export default function App() {
   const [fakeCallDelayLeft, setFakeCallDelayLeft] = useState<number | null>(null);
   const pendingFakeCallRef = useRef<(typeof FAKE_CALL_PRESETS)[number] | null>(null);
   const isActivatingSosRef = useRef(false);
+  const hadSyncErrorRef = useRef(false);
+  const [syncRetryTick, setSyncRetryTick] = useState(0);
 
   const tracker = useLocationTracker();
 
@@ -338,9 +340,12 @@ export default function App() {
       setLocationShares(cloudShares);
       setActivity(cloudActivity);
       if (hadError) {
+        hadSyncErrorRef.current = true;
         setSyncWarning(
           'Some cloud safety records could not be loaded right now. Local emergency tools, SOS, and 112 remain available.'
         );
+      } else {
+        hadSyncErrorRef.current = false;
       }
     };
 
@@ -348,6 +353,18 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+  }, [authReady, user, syncRetryTick]);
+
+  // Automatically re-sync cloud records when internet connectivity returns after a sync failure
+  useEffect(() => {
+    if (!authReady || !user) return;
+    const handleOnline = () => {
+      if (hadSyncErrorRef.current) {
+        setSyncRetryTick((tick) => tick + 1);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
   }, [authReady, user]);
 
   // Persist local snapshots when not cloud syncing
@@ -443,7 +460,7 @@ export default function App() {
     const lines: string[] = [];
     const sender = effectiveProfile.fullName || 'ABHAYA 2.0 User';
     lines.push(`${t('sosAlertHeader')} ${sender}. ${t('sosAlertBody')}`);
-    lines.push(`${formatTimestamp(Date.now())}`);
+    lines.push(`${formatTimestamp(Date.now(), languageMeta.bcp47)}`);
     if (effectiveProfile.shareLocationInSos && (tracker.location || tracker.lastKnownLocation)) {
       const point = tracker.location ?? tracker.lastKnownLocation!;
       lines.push(
@@ -473,6 +490,7 @@ export default function App() {
     tracker.lastKnownLocation,
     addressNote,
     medicalCard,
+    languageMeta.bcp47,
     t,
   ]);
 

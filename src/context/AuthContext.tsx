@@ -11,7 +11,7 @@ import {
   signOut,
   updateProfile,
 } from 'firebase/auth';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   createContact,
   createUserProfile,
@@ -153,19 +153,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const authSeqRef = useRef(0);
+
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      const seq = ++authSeqRef.current;
       setUser(nextUser);
       setIsVerified(Boolean(nextUser?.emailVerified));
       if (nextUser) {
         const loaded = await ensureProfile(nextUser);
+        if (seq !== authSeqRef.current) return;
         setProfile(loaded);
       } else {
         setProfile(null);
       }
-      setAuthReady(true);
+      if (seq === authSeqRef.current) {
+        setAuthReady(true);
+      }
     });
-    return unsubscribe;
+    return () => {
+      authSeqRef.current += 1;
+      unsubscribe();
+    };
   }, [ensureProfile]);
 
   const refreshProfile = useCallback(async () => {
