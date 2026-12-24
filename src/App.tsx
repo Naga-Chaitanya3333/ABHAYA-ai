@@ -49,6 +49,9 @@ const SafetyTipsView = lazy(() =>
 const SettingsView = lazy(() =>
   import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
 );
+const AdminOpsView = lazy(() =>
+  import('./components/AdminOpsView').then((m) => ({ default: m.AdminOpsView }))
+);
 const SosModule = lazy(() =>
   import('./components/SosModule').then((m) => ({ default: m.SosModule }))
 );
@@ -97,6 +100,11 @@ import {
   updateUserPrivacySettings,
   updateUserProfileDetails,
 } from './services/databaseService';
+import {
+  createSosRequestId,
+  shouldAllowSosTrigger,
+  type SosCloudSyncStatus,
+} from './utils/sosReliability';
 import type {
   ActivityCategory,
   ActivityLogRecord,
@@ -139,6 +147,8 @@ export default function App() {
     profile,
     authReady,
     isVerified,
+    isAdmin,
+    canBootstrapPrimaryAdmin,
     setProfile,
     refreshVerification,
     resendVerificationEmail,
@@ -218,6 +228,8 @@ export default function App() {
   const [fakeCallDelayLeft, setFakeCallDelayLeft] = useState<number | null>(null);
   const pendingFakeCallRef = useRef<(typeof FAKE_CALL_PRESETS)[number] | null>(null);
   const isActivatingSosRef = useRef(false);
+  const lastSosTriggerAtRef = useRef(0);
+  const [sosCloudSyncStatus, setSosCloudSyncStatus] = useState<SosCloudSyncStatus>('local_only');
   const hadSyncErrorRef = useRef(false);
   const [syncRetryTick, setSyncRetryTick] = useState(0);
 
@@ -528,9 +540,13 @@ export default function App() {
           return alertMessage;
         })();
 
+        const requestId = createSosRequestId();
+
         if (canCloudSync && uid) {
+          setSosCloudSyncStatus('syncing');
           try {
             const created = await createSosAlert(uid, {
+              id: requestId,
               triggerMethod,
               latitude: lat,
               longitude: lng,
@@ -540,6 +556,7 @@ export default function App() {
               contactsNotifiedCount,
             });
             setSosAlerts((prev) => [created, ...prev]);
+            setSosCloudSyncStatus('synced');
             await recordActivity(
               'sos',
               'Emergency SOS activated',
@@ -547,12 +564,14 @@ export default function App() {
             );
             return;
           } catch {
-            // fallback locally
+            setSosCloudSyncStatus('pending_retry');
           }
+        } else {
+          setSosCloudSyncStatus('local_only');
         }
 
         const localAlert: SosAlertRecord = {
-          id: safeId('sos'),
+          id: requestId,
           ownerId: uid ?? 'local',
           status: 'active',
           triggerMethod,
@@ -713,12 +732,43 @@ export default function App() {
 
   const handleStartSosTrigger = () => {
     setSection('sos');
-    if (activeSos || countdown !== null || isActivatingSosRef.current) return;
+    const guard = shouldAllowSosTrigger({
+      hasActiveSos: Boolean(activeSos),
+      countdownActive: countdown !== null,
+      isActivating: isActivatingSosRef.current,
+      lastTriggerAtMs: lastSosTriggerAtRef.current,
+    });
+    if (!guard.allowed) return;
+    lastSosTriggerAtRef.current = Date.now();
     const secs = effectiveProfile.sosCountdownSeconds;
     if (secs <= 0) {
       void activateSos('button');
     } else {
       setCountdown(secs);
+    }
+  };
+
+  const handleRetrySosSync = async () => {
+    if (!activeSos || !canCloudSync || !uid) return;
+    setSosCloudSyncStatus('syncing');
+    try {
+      await createSosAlert(uid, {
+        id: activeSos.id,
+        triggerMethod: activeSos.triggerMethod,
+        latitude: activeSos.latitude,
+        longitude: activeSos.longitude,
+        accuracy: activeSos.accuracy,
+        addressNote: activeSos.addressNote,
+        messageSent: activeSos.messageSent,
+        contactsNotifiedCount: activeSos.contactsNotifiedCount,
+      });
+      setSosCloudSyncStatus('synced');
+      setSyncWarning('');
+    } catch {
+      setSosCloudSyncStatus('pending_retry');
+      setSyncWarning(
+        'Cloud sync could not be confirmed yet. Your SOS alert stays active on this device—use Call 112 or SMS directly.'
+      );
     }
   };
 
@@ -1394,6 +1444,8 @@ export default function App() {
                 pendingFakeCallRef.current = null;
               }}
               onManageContacts={() => setSection('contacts')}
+              sosCloudSyncStatus={sosCloudSyncStatus}
+              onRetrySosSync={() => void handleRetrySosSync()}
             />
           )}
 
@@ -1448,6 +1500,7 @@ export default function App() {
               onRequestOnce={tracker.requestOnce}
               onStartWatching={tracker.startWatching}
               onStopWatching={tracker.stopWatching}
+              onClearLastKnown={tracker.clearLastKnownLocation}
               onStartShare={handleStartShare}
               onEndShare={handleEndShare}
               onDeleteShare={handleDeleteShare}
@@ -1491,8 +1544,11 @@ export default function App() {
               }}
               onOpenLanguageModal={() => setLanguageModalOpen(true)}
               onNavigate={setSection}
+              showAdminOps={isAdmin || canBootstrapPrimaryAdmin}
             />
           )}
+
+          {section === 'admin' && <AdminOpsView />}
         </Suspense>
       </main>
 
@@ -1563,7 +1619,7 @@ export default function App() {
             const active =
               section === id ||
               (id === 'settings' &&
-                ['medical', 'history', 'safety', 'location', 'checkin'].includes(section));
+                ['medical', 'history', 'safety', 'location', 'checkin', 'admin'].includes(section));
             return (
               <button
                 key={id}

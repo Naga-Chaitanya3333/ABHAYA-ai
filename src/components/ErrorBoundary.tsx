@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { getLanguageMeta, type LanguageCode } from '../i18n/languages';
 import { translate } from '../i18n/translations';
+import { reportCrash } from '../utils/crashReporter';
 
 interface Props {
   children: ReactNode;
@@ -27,12 +28,13 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   public static getDerivedStateFromError(error: Error): State {
-    let message = 'An unexpected error occurred in ABHAYA 2.0.';
+    const lang = getSavedLanguage();
+    let message = translate(lang, 'errorBoundaryFallback');
     try {
       const parsed = JSON.parse(error.message) as { error?: string; operationType?: string };
       if (parsed && parsed.error) {
         message = parsed.error.includes('Missing or insufficient permissions')
-          ? 'Your account does not have permission for this action. Please verify your email or sign in again.'
+          ? translate(lang, 'errorBoundaryPermission')
           : parsed.error;
       }
     } catch {
@@ -44,7 +46,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error('ABHAYA boundary caught error:', error, info);
+    const componentHint = info.componentStack
+      ? info.componentStack.split('\n').filter(Boolean).slice(0, 2).join(' ')
+      : '';
+    reportCrash('fatal', 'ErrorBoundary', error, componentHint);
   }
 
   private handleReload = () => {

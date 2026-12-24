@@ -38,6 +38,7 @@ import {
   toTelHref,
   toWhatsAppHref,
 } from '../utils/validation';
+import type { SosCloudSyncStatus } from '../utils/sosReliability';
 
 interface SosModuleProps {
   activeSos: SosAlertRecord | null;
@@ -63,6 +64,8 @@ interface SosModuleProps {
   fakeCallDelayLeft: number | null;
   onCancelFakeCall: () => void;
   onManageContacts?: () => void;
+  sosCloudSyncStatus?: SosCloudSyncStatus;
+  onRetrySosSync?: () => void;
 }
 
 export function SosModule({
@@ -89,6 +92,8 @@ export function SosModule({
   fakeCallDelayLeft,
   onCancelFakeCall,
   onManageContacts,
+  sosCloudSyncStatus = 'local_only',
+  onRetrySosSync,
 }: SosModuleProps) {
   const { languageMeta, t } = useLanguage();
   const [copied, setCopied] = useState(false);
@@ -300,6 +305,35 @@ export function SosModule({
                 <p className="text-xs text-red-100 mt-4 max-w-xs leading-relaxed">
                   {t('sosActiveHint')}
                 </p>
+                <p className="text-[11px] font-mono text-red-200/80 mt-2 break-all max-w-xs">
+                  ID: {activeSos.id}
+                </p>
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-[11px]">
+                  <span
+                    className={`px-2 py-0.5 rounded border ${
+                      sosCloudSyncStatus === 'synced'
+                        ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-200'
+                        : 'bg-amber-950/50 border-amber-500/40 text-amber-100'
+                    }`}
+                  >
+                    {sosCloudSyncStatus === 'synced'
+                      ? 'Cloud log synced'
+                      : sosCloudSyncStatus === 'syncing'
+                        ? 'Syncing cloud log...'
+                        : sosCloudSyncStatus === 'pending_retry'
+                          ? 'Local only — retry cloud sync'
+                          : 'Saved on this device only'}
+                  </span>
+                  {sosCloudSyncStatus === 'pending_retry' && onRetrySosSync && (
+                    <button
+                      type="button"
+                      onClick={onRetrySosSync}
+                      className="underline underline-offset-2 text-amber-200 hover:text-white"
+                    >
+                      Retry sync
+                    </button>
+                  )}
+                </div>
               </>
             ) : (
               <>

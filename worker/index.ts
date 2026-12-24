@@ -5,9 +5,22 @@ interface StaticAssetBinding {
 export interface Env {
   ASSETS: StaticAssetBinding;
   GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  GEMINI_BACKUP_API_KEY?: string;
+  GEMINI_BACKUP_MODEL?: string;
+  BACKUP_AI_API_KEY?: string;
+  BACKUP_AI_BASE_URL?: string;
+  BACKUP_AI_MODEL?: string;
+  ADMIN_EMAIL_ALLOWLIST?: string;
+  FIREBASE_PROJECT_ID?: string;
 }
 
-const MODEL_NAME = 'gemini-helium';
+const DEFAULT_PRIMARY_MODEL = 'gemini-helium';
+const DEFAULT_BACKUP_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_FIREBASE_PROJECT_ID = 'gen-lang-client-0124935010';
+const DEFAULT_PRIMARY_ADMIN_EMAIL = 'akhilnag87@gmail.com';
+const FIREBASE_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const MAX_BODY_BYTES = 64 * 1024;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 20;
@@ -75,6 +88,24 @@ const ALLOWED_ACTIONS = new Set([
 ]);
 
 const ALLOWED_URGENCY = new Set(['NORMAL', 'URGENT', 'EMERGENCY']);
+const ALLOWED_SERVICES = new Set([
+  'auth',
+  'firestore',
+  'ai_primary',
+  'ai_backup',
+  'worker',
+  'sos',
+  'pwa',
+]);
+const ALLOWED_CHANGE_CATEGORIES = new Set([
+  'security_rules',
+  'secret_rotation',
+  'deployment',
+  'role_change',
+  'backup_restore',
+  'maintenance',
+]);
+const ALLOWED_INCIDENT_SEVERITY = new Set(['info', 'degraded', 'critical']);
 
 const GUARDIAN_RESPONSE_SCHEMA = {
   type: 'object',
@@ -123,6 +154,34 @@ const GUARDIAN_RESPONSE_SCHEMA = {
   ],
 };
 
+const OPS_DIAGNOSIS_SCHEMA = {
+  type: 'object',
+  properties: {
+    severity: { type: 'string', enum: ['info', 'degraded', 'critical'] },
+    rootCauseHypothesis: { type: 'string' },
+    recommendedSteps: { type: 'array', items: { type: 'string' } },
+    suggestedCategory: {
+      type: 'string',
+      enum: [
+        'security_rules',
+        'secret_rotation',
+        'deployment',
+        'role_change',
+        'backup_restore',
+        'maintenance',
+      ],
+    },
+    disclaimer: { type: 'string' },
+  },
+  required: [
+    'severity',
+    'rootCauseHypothesis',
+    'recommendedSteps',
+    'suggestedCategory',
+    'disclaimer',
+  ],
+};
+
 function jsonResponse(
   body: unknown,
   status: number,
@@ -164,6 +223,478 @@ function checkRateLimit(clientKey: string): { allowed: boolean; retryAfterSecond
   return { allowed: true, retryAfterSeconds: 0 };
 }
 
+function isSafeExternalHttpsUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+      return false;
+    }
+    if (host.includes(':') || host.startsWith('[')) return false;
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (ipv4) {
+      const octets = ipv4.slice(1).map(Number);
+      if (octets.some((n) => n < 0 || n > 255)) return false;
+      const [a, b] = octets;
+      if (
+        a === 0 ||
+        a === 10 ||
+        a === 127 ||
+        (a === 169 && b === 254) ||
+        (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) ||
+        (a === 100 && b >= 64 && b <= 127)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+interface WorkerAiConfig {
+  primaryKey: string;
+  primaryModel: string;
+  backupGeminiKey: string;
+  backupGeminiModel: string;
+  hasExplicitGeminiBackup: boolean;
+  backupOpenAiKey: string;
+  backupOpenAiBaseUrl: string;
+  backupOpenAiModel: string;
+  backupProviderType: 'gemini' | 'openai_compatible' | 'none';
+}
+
+function getAiConfig(env: Env): WorkerAiConfig {
+  const primaryKey = env.GEMINI_API_KEY?.trim() ?? '';
+  const primaryModel = env.GEMINI_MODEL?.trim() || DEFAULT_PRIMARY_MODEL;
+  const backupGeminiKey = env.GEMINI_BACKUP_API_KEY?.trim() || primaryKey;
+  const backupGeminiModel = env.GEMINI_BACKUP_MODEL?.trim() || DEFAULT_BACKUP_MODEL;
+
+  const backupOpenAiKey = env.BACKUP_AI_API_KEY?.trim() ?? '';
+  const rawBaseUrl = env.BACKUP_AI_BASE_URL?.trim().replace(/\/+$/, '') ?? '';
+  const backupOpenAiBaseUrl =
+    rawBaseUrl && isSafeExternalHttpsUrl(rawBaseUrl) ? rawBaseUrl : '';
+  const backupOpenAiModel = env.BACKUP_AI_MODEL?.trim() ?? '';
+
+  const hasOpenAiBackup = Boolean(
+    backupOpenAiKey && backupOpenAiBaseUrl && backupOpenAiModel
+  );
+  const hasExplicitGeminiBackup = Boolean(
+    backupGeminiKey && (env.GEMINI_BACKUP_API_KEY?.trim() || backupGeminiModel !== primaryModel)
+  );
+
+  const backupProviderType: 'gemini' | 'openai_compatible' | 'none' = hasExplicitGeminiBackup
+    ? 'gemini'
+    : hasOpenAiBackup
+      ? 'openai_compatible'
+      : 'none';
+
+  return {
+    primaryKey,
+    primaryModel,
+    backupGeminiKey,
+    backupGeminiModel,
+    hasExplicitGeminiBackup,
+    backupOpenAiKey,
+    backupOpenAiBaseUrl,
+    backupOpenAiModel,
+    backupProviderType,
+  };
+}
+
+function getAdminAllowlist(env: Env): Set<string> {
+  const allowlist = new Set<string>([DEFAULT_PRIMARY_ADMIN_EMAIL]);
+  const extra = env.ADMIN_EMAIL_ALLOWLIST ?? '';
+  for (const part of extra.split(',')) {
+    const email = part.trim().toLowerCase();
+    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      allowlist.add(email);
+    }
+  }
+  return allowlist;
+}
+
+// ---------------------------------------------------------------------------
+// Zero-IAM Firebase ID Token Verification (Web Crypto RS256 + Google JWKS)
+// ---------------------------------------------------------------------------
+let jwksCache: { fetchedAtMs: number; keys: Map<string, JsonWebKey> } | null = null;
+
+function base64UrlToUint8Array(segment: string): Uint8Array {
+  const normalized = segment.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function decodeBase64UrlJson(segment: string): Record<string, unknown> {
+  const bytes = base64UrlToUint8Array(segment);
+  return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+}
+
+async function getFirebasePublicKey(kid: string): Promise<JsonWebKey | null> {
+  const now = Date.now();
+  if (!jwksCache || now - jwksCache.fetchedAtMs > 3_600_000 || !jwksCache.keys.has(kid)) {
+    const res = await fetch(FIREBASE_JWKS_URL, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { keys?: JsonWebKey[] };
+    const map = new Map<string, JsonWebKey>();
+    for (const jwk of data.keys ?? []) {
+      const keyId = (jwk as { kid?: unknown }).kid;
+      if (typeof keyId === 'string') map.set(keyId, jwk);
+    }
+    jwksCache = { fetchedAtMs: now, keys: map };
+  }
+  return jwksCache.keys.get(kid) ?? null;
+}
+
+async function verifyFirebaseAdminBearer(
+  authHeader: string | null,
+  env: Env
+): Promise<{ ok: true; uid: string; email: string } | { ok: false; status: number; error: string }> {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Authentication required. Sign in with a verified administrator account.',
+    };
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    return { ok: false, status: 401, error: 'Malformed authentication token.' };
+  }
+
+  try {
+    const header = decodeBase64UrlJson(parts[0]);
+    const payload = decodeBase64UrlJson(parts[1]);
+
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string') {
+      return { ok: false, status: 401, error: 'Unsupported authentication token signature.' };
+    }
+
+    const jwk = await getFirebasePublicKey(header.kid);
+    if (!jwk) {
+      return { ok: false, status: 401, error: 'Unable to validate token signing key.' };
+    }
+
+    const cryptoKey = await crypto.subtle.importKey(
+      'jwk',
+      jwk,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+
+    const signedData = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+    const signature = new Uint8Array(base64UrlToUint8Array(parts[2]));
+    const validSig = await crypto.subtle.verify(
+      'RSASSA-PKCS1-v1_5',
+      cryptoKey,
+      signature,
+      signedData
+    );
+    if (!validSig) {
+      return { ok: false, status: 401, error: 'Invalid authentication token signature.' };
+    }
+
+    const projectId = env.FIREBASE_PROJECT_ID?.trim() || DEFAULT_FIREBASE_PROJECT_ID;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const expectedIss = `https://securetoken.google.com/${projectId}`;
+    const exp = Number(payload.exp ?? 0);
+    const iat = Number(payload.iat ?? 0);
+    const sub = typeof payload.sub === 'string' ? payload.sub : '';
+    const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
+    const emailVerified = payload.email_verified === true;
+
+    if (
+      payload.iss !== expectedIss ||
+      payload.aud !== projectId ||
+      !sub ||
+      exp <= nowSec ||
+      iat > nowSec + 60
+    ) {
+      return { ok: false, status: 401, error: 'Authentication token is expired or invalid.' };
+    }
+
+    if (!emailVerified || !email) {
+      return { ok: false, status: 403, error: 'A verified email address is required.' };
+    }
+
+    if (!getAdminAllowlist(env).has(email)) {
+      return {
+        ok: false,
+        status: 403,
+        error:
+          'This account is not authorized for server-side diagnostics. Primary Admin must add it to ADMIN_EMAIL_ALLOWLIST in Cloudflare secrets.',
+      };
+    }
+
+    return { ok: true, uid: sub, email };
+  } catch {
+    return { ok: false, status: 401, error: 'Failed to verify authentication token.' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Primary + Backup AI Failover
+// ---------------------------------------------------------------------------
+function extractOutputText(data: unknown): string {
+  if (!data || typeof data !== 'object') return '';
+  const obj = data as { output_text?: unknown; outputs?: unknown[]; steps?: unknown[] };
+  if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
+    return obj.output_text.trim();
+  }
+  const chunks: string[] = [];
+  if (Array.isArray(obj.steps)) {
+    for (const step of obj.steps) {
+      if (!step || typeof step !== 'object') continue;
+      const s = step as { type?: unknown; content?: unknown; text?: unknown };
+      if (s.type && s.type !== 'model_output') continue;
+      if (typeof s.text === 'string') {
+        chunks.push(s.text);
+      } else if (Array.isArray(s.content)) {
+        for (const part of s.content) {
+          if (
+            part &&
+            typeof part === 'object' &&
+            (part as { type?: unknown }).type !== 'thought' &&
+            typeof (part as { text?: unknown }).text === 'string'
+          ) {
+            chunks.push((part as { text: string }).text);
+          }
+        }
+      }
+    }
+    if (chunks.length > 0) return chunks.join('').trim();
+  }
+  if (Array.isArray(obj.outputs)) {
+    for (const item of obj.outputs) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as { text?: unknown; content?: unknown };
+      if (typeof rec.text === 'string') {
+        chunks.push(rec.text);
+      } else if (Array.isArray(rec.content)) {
+        for (const part of rec.content) {
+          if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') {
+            chunks.push((part as { text: string }).text);
+          }
+        }
+      }
+    }
+    return chunks.join('').trim();
+  }
+  return '';
+}
+
+function getErrorStatus(error: unknown): number {
+  if (typeof error === 'object' && error !== null && 'status' in error) {
+    const n = Number((error as { status: unknown }).status);
+    if (Number.isFinite(n)) return n;
+  }
+  return 500;
+}
+
+function isRetryable(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  const name = error instanceof Error ? error.name : '';
+  return name === 'AbortError' || status === 408 || status === 429 || status >= 500;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function callGeminiInteractions(params: {
+  apiKey: string;
+  model: string;
+  promptInput: string;
+  systemInstruction: string;
+  schema: Record<string, unknown>;
+  timeoutMs: number;
+}): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs);
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': params.apiKey,
+        'User-Agent': 'aistudio-build',
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: params.model,
+        input: params.promptInput,
+        system_instruction: params.systemInstruction,
+        generation_config: {
+          thinking_level: 'low',
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: params.schema,
+        },
+        store: false,
+      }),
+    });
+
+    if (!res.ok) {
+      let bodyText = '';
+      try {
+        bodyText = (await res.text()).slice(0, 300);
+      } catch {
+        bodyText = '';
+      }
+      const err = new Error(bodyText || `Gemini HTTP ${res.status}`) as Error & { status?: number };
+      err.status = res.status;
+      throw err;
+    }
+
+    const json = await res.json();
+    const rawText = extractOutputText(json);
+    if (!rawText) throw new Error('Empty Gemini response');
+    return rawText;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callOpenAiCompatibleBackup(params: {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  promptInput: string;
+  systemInstruction: string;
+  timeoutMs: number;
+}): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs);
+  try {
+    const res = await fetch(`${params.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${params.apiKey}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: params.model,
+        response_format: { type: 'json_object' },
+        messages: [
+          {
+            role: 'system',
+            content: `${params.systemInstruction}\nRespond ONLY with valid JSON matching the schema.`,
+          },
+          { role: 'user', content: params.promptInput },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const err = new Error(`Backup AI HTTP ${res.status}`) as Error & { status?: number };
+      err.status = res.status;
+      throw err;
+    }
+    const json = (await res.json()) as {
+      choices?: { message?: { content?: unknown } }[];
+    };
+    const content = json.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) {
+      throw new Error('Backup AI returned empty content');
+    }
+    return content.trim();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runAiWithFailover(params: {
+  cfg: WorkerAiConfig;
+  promptInput: string;
+  systemInstruction: string;
+  schema: Record<string, unknown>;
+}): Promise<{ rawText: string; providerUsed: 'primary' | 'backup'; modelUsed: string }> {
+  const { cfg } = params;
+  let lastError: unknown = new Error('No AI provider configured');
+
+  if (cfg.primaryKey) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const rawText = await callGeminiInteractions({
+          apiKey: cfg.primaryKey,
+          model: cfg.primaryModel,
+          promptInput: params.promptInput,
+          systemInstruction: params.systemInstruction,
+          schema: params.schema,
+          timeoutMs: 18_000,
+        });
+        return { rawText, providerUsed: 'primary', modelUsed: cfg.primaryModel };
+      } catch (err) {
+        lastError = err;
+        if (attempt === 0 && isRetryable(err)) {
+          await sleep(350);
+          continue;
+        }
+        break;
+      }
+    }
+  }
+
+  if (cfg.hasExplicitGeminiBackup) {
+    try {
+      const rawText = await callGeminiInteractions({
+        apiKey: cfg.backupGeminiKey,
+        model: cfg.backupGeminiModel,
+        promptInput: params.promptInput,
+        systemInstruction: params.systemInstruction,
+        schema: params.schema,
+        timeoutMs: 18_000,
+      });
+      return { rawText, providerUsed: 'backup', modelUsed: cfg.backupGeminiModel };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  if (cfg.backupOpenAiKey && cfg.backupOpenAiBaseUrl && cfg.backupOpenAiModel) {
+    try {
+      const rawText = await callOpenAiCompatibleBackup({
+        apiKey: cfg.backupOpenAiKey,
+        baseUrl: cfg.backupOpenAiBaseUrl,
+        model: cfg.backupOpenAiModel,
+        promptInput: params.promptInput,
+        systemInstruction: params.systemInstruction,
+        timeoutMs: 18_000,
+      });
+      return { rawText, providerUsed: 'backup', modelUsed: cfg.backupOpenAiModel };
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  throw lastError;
+}
+
+function parseJsonResponse(rawText: string): Record<string, unknown> {
+  try {
+    return JSON.parse(rawText) as Record<string, unknown>;
+  } catch {
+    const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    return JSON.parse(stripped) as Record<string, unknown>;
+  }
+}
+
 function buildSystemInstruction(languageName: string, nativeName: string): string {
   return [
     'You are ABHAYA AI GUARDIAN, the intelligent, multilingual, privacy-first personal safety assistant built into ABHAYA 2.0 (India).',
@@ -179,6 +710,18 @@ function buildSystemInstruction(languageName: string, nativeName: string): strin
     '- NEVER invent emergency numbers, local police station phone numbers, hospital addresses, or live crime scores. Only output numbers from the verified helpline enum.',
     '- NEVER blame the victim or encourage confronting or provoking an aggressor.',
     '- Return valid JSON matching the requested schema.',
+  ].join('\n');
+}
+
+function buildOpsSystemInstruction(): string {
+  return [
+    'You are the read-only incident triage advisor for ABHAYA 2.0 (personal safety PWA on React/Vite + Firebase Firestore + Cloudflare Worker / Express).',
+    'Strict constraints:',
+    '- You CANNOT modify production code, Firestore security rules, Cloudflare secrets, or user data.',
+    '- Recommend only safe, reversible verification steps and human-reviewed changes.',
+    '- Never suggest disabling authentication, weakening Firestore rules, exposing API keys, or deleting user data.',
+    '- Always clearly state in disclaimer that human administrator approval is required before any production action.',
+    'Return valid JSON matching the requested schema.',
   ].join('\n');
 }
 
@@ -246,52 +789,165 @@ function sanitizeContextSummary(raw: unknown): string {
   return parts.length > 0 ? parts.join(' | ') : 'No additional context shared.';
 }
 
-function extractOutputText(data: unknown): string {
-  if (!data || typeof data !== 'object') return '';
-  const obj = data as { output_text?: unknown; outputs?: unknown[]; steps?: unknown[] };
-  if (typeof obj.output_text === 'string' && obj.output_text.trim()) {
-    return obj.output_text.trim();
+async function readBoundedJson(
+  request: Request
+): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; response: Response }> {
+  const contentLength = Number(request.headers.get('content-length') || 0);
+  if (contentLength > MAX_BODY_BYTES) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          code: 'invalid_input',
+          error: 'Request payload is too large. Please shorten your message.',
+        },
+        413
+      ),
+    };
   }
-  const chunks: string[] = [];
-  if (Array.isArray(obj.steps)) {
-    for (const step of obj.steps) {
-      if (!step || typeof step !== 'object') continue;
-      const s = step as { type?: unknown; content?: unknown; text?: unknown };
-      if (s.type && s.type !== 'model_output') continue;
-      if (typeof s.text === 'string') {
-        chunks.push(s.text);
-      } else if (Array.isArray(s.content)) {
-        for (const part of s.content) {
-          if (
-            part &&
-            typeof part === 'object' &&
-            (part as { type?: unknown }).type !== 'thought' &&
-            typeof (part as { text?: unknown }).text === 'string'
-          ) {
-            chunks.push((part as { text: string }).text);
-          }
-        }
-      }
+  try {
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+      return {
+        ok: false,
+        response: jsonResponse(
+          {
+            code: 'invalid_input',
+            error: 'Request payload is too large. Please shorten your message.',
+          },
+          413
+        ),
+      };
     }
-    if (chunks.length > 0) return chunks.join('').trim();
+    return { ok: true, data: JSON.parse(rawBody) as Record<string, unknown> };
+  } catch {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { code: 'invalid_input', error: 'Invalid JSON request body.' },
+        400
+      ),
+    };
   }
-  if (Array.isArray(obj.outputs)) {
-    for (const item of obj.outputs) {
-      if (!item || typeof item !== 'object') continue;
-      const rec = item as { text?: unknown; content?: unknown };
-      if (typeof rec.text === 'string') {
-        chunks.push(rec.text);
-      } else if (Array.isArray(rec.content)) {
-        for (const part of rec.content) {
-          if (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string') {
-            chunks.push((part as { text: string }).text);
-          }
-        }
-      }
+}
+
+async function handleOpsDiagnose(request: Request, env: Env): Promise<Response> {
+  const clientKey =
+    request.headers.get('cf-connecting-ip') ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'unknown';
+  const rate = checkRateLimit(`ops:${clientKey}`);
+  if (!rate.allowed) {
+    return jsonResponse(
+      {
+        code: 'rate_limited',
+        error: `Too many diagnostic requests. Please wait ${rate.retryAfterSeconds}s.`,
+      },
+      429,
+      { 'Retry-After': String(rate.retryAfterSeconds) }
+    );
+  }
+
+  const authCheck = await verifyFirebaseAdminBearer(request.headers.get('authorization'), env);
+  if (!authCheck.ok) {
+    return jsonResponse(
+      {
+        code: authCheck.status === 401 ? 'unauthorized' : 'forbidden',
+        error: authCheck.error,
+      },
+      authCheck.status
+    );
+  }
+
+  const cfg = getAiConfig(env);
+  if (!cfg.primaryKey && cfg.backupProviderType === 'none') {
+    return jsonResponse(
+      {
+        code: 'unconfigured',
+        error: 'No AI provider secret is configured in Cloudflare Workers for diagnostics.',
+      },
+      503
+    );
+  }
+
+  const parsedBody = await readBoundedJson(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.data;
+
+  const rawService = clampString(body.service, 40);
+  const service = ALLOWED_SERVICES.has(rawService) ? rawService : 'worker';
+  const title = clampString(body.title, 140);
+  const summary = clampString(body.summary, 800);
+  const errorDetails = clampString(body.errorDetails, 800);
+
+  if (!title || !summary) {
+    return jsonResponse(
+      {
+        code: 'invalid_input',
+        error: 'Incident title and summary are required for diagnosis.',
+      },
+      400
+    );
+  }
+
+  const promptInput = [
+    `Service: ${service}`,
+    `Incident Title: ${title}`,
+    `Summary: ${summary}`,
+    errorDetails ? `Sanitized Details: ${errorDetails}` : 'Sanitized Details: None provided.',
+  ].join('\n');
+
+  try {
+    const { rawText, providerUsed, modelUsed } = await runAiWithFailover({
+      cfg,
+      promptInput,
+      systemInstruction: buildOpsSystemInstruction(),
+      schema: OPS_DIAGNOSIS_SCHEMA,
+    });
+    const parsed = parseJsonResponse(rawText);
+    const rawSeverity = clampString(parsed.severity, 20).toLowerCase();
+    const severity = ALLOWED_INCIDENT_SEVERITY.has(rawSeverity) ? rawSeverity : 'info';
+    const rawCategory = clampString(parsed.suggestedCategory, 40);
+    const suggestedCategory = ALLOWED_CHANGE_CATEGORIES.has(rawCategory)
+      ? rawCategory
+      : 'maintenance';
+    const rootCauseHypothesis = clampString(parsed.rootCauseHypothesis, 900);
+    if (!rootCauseHypothesis) {
+      return jsonResponse(
+        { code: 'invalid_response', error: 'AI diagnosis response was incomplete.' },
+        502
+      );
     }
-    return chunks.join('').trim();
+    const recommendedSteps = Array.isArray(parsed.recommendedSteps)
+      ? parsed.recommendedSteps.map((s) => clampString(s, 220)).filter(Boolean).slice(0, 6)
+      : [];
+    const disclaimer =
+      clampString(parsed.disclaimer, 300) ||
+      'Read-only advisory diagnosis. Human administrator approval is required before any production change.';
+
+    return jsonResponse(
+      {
+        severity,
+        rootCauseHypothesis,
+        recommendedSteps,
+        suggestedCategory,
+        requiresHumanApproval: true,
+        disclaimer,
+        providerUsed,
+        modelUsed,
+      },
+      200
+    );
+  } catch (err: unknown) {
+    const status = getErrorStatus(err);
+    return jsonResponse(
+      {
+        code: status === 429 ? 'rate_limited' : 'server_error',
+        error: 'Diagnostic AI services are temporarily unavailable. Review incident logs manually.',
+      },
+      status === 429 ? 429 : 503
+    );
   }
-  return '';
 }
 
 async function handleGuardianPost(request: Request, env: Env): Promise<Response> {
@@ -312,8 +968,8 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
     );
   }
 
-  const apiKey = env.GEMINI_API_KEY?.trim();
-  if (!apiKey) {
+  const cfg = getAiConfig(env);
+  if (!cfg.primaryKey && cfg.backupProviderType === 'none') {
     return jsonResponse(
       {
         code: 'unconfigured',
@@ -324,46 +980,11 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
     );
   }
 
-  const contentLength = Number(request.headers.get('content-length') || 0);
-  if (contentLength > MAX_BODY_BYTES) {
-    return jsonResponse(
-      {
-        code: 'invalid_input',
-        error: 'Request payload is too large. Please shorten your message.',
-      },
-      413
-    );
-  }
+  const parsedBody = await readBoundedJson(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.data;
 
-  let body: {
-    message?: unknown;
-    languageCode?: unknown;
-    history?: unknown;
-    context?: unknown;
-  };
-  try {
-    const rawBody = await request.text();
-    if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
-      return jsonResponse(
-        {
-          code: 'invalid_input',
-          error: 'Request payload is too large. Please shorten your message.',
-        },
-        413
-      );
-    }
-    body = JSON.parse(rawBody);
-  } catch {
-    return jsonResponse(
-      {
-        code: 'invalid_input',
-        error: 'Invalid JSON request body.',
-      },
-      400
-    );
-  }
-
-  const message = clampString(body?.message, 1500);
+  const message = clampString(body.message, 1500);
   if (!message) {
     return jsonResponse(
       {
@@ -394,105 +1015,15 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
     `Current user message: ${message}`,
   ].join('\n\n');
 
-  const upstreamController = new AbortController();
-  const upstreamTimer = setTimeout(() => upstreamController.abort(), 20_000);
   try {
-    const upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
-        'User-Agent': 'aistudio-build',
-      },
-      signal: upstreamController.signal,
-      body: JSON.stringify({
-        model: MODEL_NAME,
-        input: promptInput,
-        system_instruction: buildSystemInstruction(langMeta.name, langMeta.nativeName),
-        generation_config: {
-          thinking_level: 'low',
-        },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: GUARDIAN_RESPONSE_SCHEMA,
-        },
-        store: false,
-      }),
+    const { rawText, providerUsed, modelUsed } = await runAiWithFailover({
+      cfg,
+      promptInput,
+      systemInstruction: buildSystemInstruction(langMeta.name, langMeta.nativeName),
+      schema: GUARDIAN_RESPONSE_SCHEMA,
     });
 
-    if (!upstream.ok) {
-      let upstreamErrText = '';
-      try {
-        upstreamErrText = (await upstream.text()).slice(0, 400);
-      } catch {
-        upstreamErrText = '';
-      }
-      if (upstream.status === 429) {
-        return jsonResponse(
-          {
-            code: 'rate_limited',
-            error:
-              'The AI service quota is temporarily reached. Please use SOS, call 112, or retry shortly.',
-          },
-          429
-        );
-      }
-      if (
-        upstream.status === 401 ||
-        upstream.status === 403 ||
-        /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(upstreamErrText)
-      ) {
-        return jsonResponse(
-          {
-            code: 'auth_key',
-            error:
-              'AI Guardian credentials need review in Cloudflare Variables and Secrets. Emergency SOS and 112 remain fully available.',
-          },
-          503
-        );
-      }
-      if (upstream.status === 404 || /NOT_FOUND|model.*not found/i.test(upstreamErrText)) {
-        return jsonResponse(
-          {
-            code: 'model_not_found',
-            error:
-              'The configured AI model is unavailable right now. Emergency SOS and 112 remain fully available.',
-          },
-          503
-        );
-      }
-      return jsonResponse(
-        {
-          code: 'server_error',
-          error:
-            'AI Guardian is temporarily unavailable. Emergency SOS, saved contacts, and Indian helplines (112, 181, 1091) remain available.',
-        },
-        503
-      );
-    }
-
-    const upstreamJson = await upstream.json();
-    const rawText = extractOutputText(upstreamJson);
-    if (!rawText) {
-      return jsonResponse(
-        {
-          code: 'invalid_response',
-          error:
-            'AI Guardian returned an empty response. Use SOS, call 112, or try again in a moment.',
-        },
-        502
-      );
-    }
-
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(rawText) as Record<string, unknown>;
-    } catch {
-      const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-      parsed = JSON.parse(stripped) as Record<string, unknown>;
-    }
-
+    const parsed = parseJsonResponse(rawText);
     const rawUrgency =
       typeof parsed.urgencyLevel === 'string' ? parsed.urgencyLevel.toUpperCase() : 'NORMAL';
     const urgencyLevel = ALLOWED_URGENCY.has(rawUrgency) ? rawUrgency : 'NORMAL';
@@ -561,18 +1092,58 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
         verifiedHelplines,
         safetyNote,
         disclaimer: disclaimer || undefined,
+        providerUsed,
+        modelUsed,
       },
       200
     );
   } catch (err: unknown) {
-    if (err instanceof Error && err.name === 'AbortError') {
+    const status = getErrorStatus(err);
+    const errName = err instanceof Error ? err.name : '';
+    const errMsg = err instanceof Error ? err.message : '';
+
+    if (errName === 'AbortError' || status === 504) {
       return jsonResponse(
         {
           code: 'timeout',
           error:
-            'AI Guardian timed out while contacting the service. For urgent safety needs, tap Trigger SOS or call 112 right now.',
+            'AI Guardian timed out while contacting primary and backup services. For urgent safety needs, tap Trigger SOS or call 112 right now.',
         },
         504
+      );
+    }
+    if (status === 429) {
+      return jsonResponse(
+        {
+          code: 'rate_limited',
+          error:
+            'The AI service quota is temporarily reached. Please use SOS, call 112, or retry shortly.',
+        },
+        429
+      );
+    }
+    if (
+      status === 401 ||
+      status === 403 ||
+      /API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(errMsg)
+    ) {
+      return jsonResponse(
+        {
+          code: 'auth_key',
+          error:
+            'AI Guardian credentials need review in Cloudflare Variables and Secrets. Emergency SOS and 112 remain fully available.',
+        },
+        503
+      );
+    }
+    if (status === 404 || /NOT_FOUND|model.*not found/i.test(errMsg)) {
+      return jsonResponse(
+        {
+          code: 'model_not_found',
+          error:
+            'The configured AI models are unavailable right now. Emergency SOS and 112 remain fully available.',
+        },
+        503
       );
     }
     return jsonResponse(
@@ -583,8 +1154,6 @@ async function handleGuardianPost(request: Request, env: Env): Promise<Response>
       },
       503
     );
-  } finally {
-    clearTimeout(upstreamTimer);
   }
 }
 
@@ -602,17 +1171,141 @@ export default {
             { Allow: 'GET, HEAD' }
           );
         }
-        const configured = Boolean(env.GEMINI_API_KEY?.trim());
+        const cfg = getAiConfig(env);
+        const primaryConfigured = Boolean(cfg.primaryKey);
+        const backupConfigured = cfg.backupProviderType !== 'none';
         return jsonResponse(
           {
             ok: true,
-            configured,
+            configured: primaryConfigured || backupConfigured,
             service: 'ABHAYA AI Guardian',
-            model: MODEL_NAME,
+            model: cfg.primaryModel,
             runtime: 'cloudflare-worker',
+            aiPrimary: {
+              configured: primaryConfigured,
+              model: cfg.primaryModel,
+            },
+            aiBackup: {
+              configured: backupConfigured,
+              model:
+                cfg.backupProviderType === 'openai_compatible'
+                  ? cfg.backupOpenAiModel
+                  : cfg.backupGeminiModel,
+              provider: cfg.backupProviderType,
+            },
           },
           200
         );
+      }
+
+      if (pathname === '/api/ops/health') {
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          return jsonResponse(
+            { code: 'method_not_allowed', error: 'Method not allowed.' },
+            405,
+            { Allow: 'GET, HEAD' }
+          );
+        }
+        const cfg = getAiConfig(env);
+        return jsonResponse(
+          {
+            ok: true,
+            runtime: 'cloudflare-worker',
+            timestamp: new Date().toISOString(),
+            aiPrimary: {
+              configured: Boolean(cfg.primaryKey),
+              model: cfg.primaryModel,
+            },
+            aiBackup: {
+              configured: cfg.backupProviderType !== 'none',
+              model:
+                cfg.backupProviderType === 'openai_compatible'
+                  ? cfg.backupOpenAiModel
+                  : cfg.backupGeminiModel,
+              provider: cfg.backupProviderType,
+            },
+            endpoints: [
+              '/api/guardian/health',
+              '/api/guardian',
+              '/api/ops/health',
+              '/api/ops/diagnose',
+              '/api/ops/error-report',
+            ],
+          },
+          200
+        );
+      }
+
+      if (pathname === '/api/ops/error-report') {
+        if (request.method !== 'POST') {
+          return jsonResponse(
+            { code: 'method_not_allowed', error: 'Method not allowed. Use POST.' },
+            405,
+            { Allow: 'POST' }
+          );
+        }
+        const redactWorkerLog = (value: unknown, maxLen: number): string => {
+          let text = typeof value === 'string' ? value : '';
+          text = text.replace(/Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi, 'Bearer [REDACTED]');
+          text = text.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, '[JWT_REDACTED]');
+          text = text.replace(/\b(AIza|sk-)[0-9A-Za-z\-_]{12,}\b/g, '[API_KEY_REDACTED]');
+          text = text.replace(
+            /\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|id[_-]?token|refresh[_-]?token|authorization|cookie)\s*([:=])\s*("[^"]*"|'[^']*'|[^\s,;&}]+)/gi,
+            '$1$2[REDACTED]'
+          );
+          text = text.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[EMAIL_REDACTED]');
+          text = text.replace(/-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}/g, '[COORDS_REDACTED]');
+          text = text.replace(/\s+/g, ' ').trim();
+          return text.slice(0, maxLen);
+        };
+        let rawBody = '';
+        try {
+          rawBody = await request.text();
+        } catch {
+          return jsonResponse({ code: 'invalid_input', error: 'Unable to read request body.' }, 400);
+        }
+        if (rawBody.length > 4096) {
+          return jsonResponse({ code: 'invalid_input', error: 'Error report payload too large.' }, 413);
+        }
+        let parsed: Record<string, unknown> = {};
+        try {
+          parsed = (JSON.parse(rawBody) ?? {}) as Record<string, unknown>;
+        } catch {
+          return jsonResponse({ code: 'invalid_input', error: 'Invalid JSON payload.' }, 400);
+        }
+        const message = redactWorkerLog(parsed.message, 360);
+        if (!message) {
+          return jsonResponse({ code: 'invalid_input', error: 'Error message is required.' }, 400);
+        }
+        const severity =
+          parsed.severity === 'fatal' || parsed.severity === 'error' || parsed.severity === 'warn'
+            ? parsed.severity
+            : 'error';
+        console.error(
+          JSON.stringify({
+            type: 'abhaya_client_error',
+            timestamp: new Date().toISOString(),
+            runtime: 'cloudflare-worker',
+            severity,
+            source: redactWorkerLog(parsed.source, 60) || 'client',
+            name: redactWorkerLog(parsed.name, 60) || 'Error',
+            message,
+            stackPreview: redactWorkerLog(parsed.stackPreview, 360),
+            routeHint: redactWorkerLog(parsed.routeHint, 80),
+          })
+        );
+        return jsonResponse({ ok: true, accepted: true }, 202);
+      }
+
+      if (pathname === '/api/ops/diagnose') {
+        if (request.method !== 'POST') {
+          return jsonResponse(
+            { code: 'method_not_allowed', error: 'Method not allowed. Use POST.' },
+            405,
+            { Allow: 'POST' }
+          );
+        }
+        return handleOpsDiagnose(request, env);
       }
 
       if (pathname === '/api/guardian') {
@@ -626,10 +1319,7 @@ export default {
         return handleGuardianPost(request, env);
       }
 
-      return jsonResponse(
-        { code: 'not_found', error: 'API route not found.' },
-        404
-      );
+      return jsonResponse({ code: 'not_found', error: 'API route not found.' }, 404);
     }
 
     return env.ASSETS.fetch(request);

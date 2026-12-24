@@ -13,13 +13,17 @@ import {
 } from 'firebase/auth';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  PRIMARY_ADMIN_EMAIL,
+  fetchAdminRecord,
+} from '../services/adminService';
+import {
   createContact,
   createUserProfile,
   fetchUserProfile,
   logActivity,
 } from '../services/databaseService';
 import { auth } from '../services/firebase';
-import type { UserProfile } from '../types/safety';
+import type { AdminRecord, AdminRole, UserProfile } from '../types/safety';
 import { validateIndianPhone } from '../utils/validation';
 
 export interface RegisterInput {
@@ -40,8 +44,14 @@ interface AuthContextValue {
   profile: UserProfile | null;
   authReady: boolean;
   isVerified: boolean;
+  adminRecord: AdminRecord | null;
+  adminRole: AdminRole | null;
+  isAdmin: boolean;
+  isPrimaryAdmin: boolean;
+  canBootstrapPrimaryAdmin: boolean;
   setProfile: (profile: UserProfile | null) => void;
   refreshProfile: () => Promise<void>;
+  refreshAdminRole: () => Promise<void>;
   refreshVerification: () => Promise<boolean>;
   signInWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
@@ -58,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
+  const [adminRecord, setAdminRecord] = useState<AdminRecord | null>(null);
 
   const ensureProfile = useCallback(async (firebaseUser: User): Promise<UserProfile | null> => {
     if (!firebaseUser.email) return null;
@@ -161,11 +172,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(nextUser);
       setIsVerified(Boolean(nextUser?.emailVerified));
       if (nextUser) {
-        const loaded = await ensureProfile(nextUser);
+        const [loaded, loadedAdmin] = await Promise.all([
+          ensureProfile(nextUser),
+          nextUser.emailVerified ? fetchAdminRecord(nextUser.uid) : Promise.resolve(null),
+        ]);
         if (seq !== authSeqRef.current) return;
         setProfile(loaded);
+        setAdminRecord(loadedAdmin);
       } else {
         setProfile(null);
+        setAdminRecord(null);
       }
       if (seq === authSeqRef.current) {
         setAuthReady(true);
@@ -183,6 +199,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfile(loaded);
   }, [ensureProfile]);
 
+  const refreshAdminRole = useCallback(async () => {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      setAdminRecord(null);
+      return;
+    }
+    const loadedAdmin = await fetchAdminRecord(auth.currentUser.uid);
+    setAdminRecord(loadedAdmin);
+  }, []);
+
   const refreshVerification = useCallback(async () => {
     if (!auth.currentUser) return false;
     await reload(auth.currentUser);
@@ -194,7 +219,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsVerified(verified);
     setUser(auth.currentUser);
     if (verified) {
-      await ensureProfile(auth.currentUser).then(setProfile);
+      const [loaded, loadedAdmin] = await Promise.all([
+        ensureProfile(auth.currentUser),
+        fetchAdminRecord(auth.currentUser.uid),
+      ]);
+      setProfile(loaded);
+      setAdminRecord(loadedAdmin);
     }
     return verified;
   }, [ensureProfile]);
@@ -330,7 +360,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // ignore storage errors
     }
     setProfile(null);
+    setAdminRecord(null);
   }, []);
+
+  const normalizedEmail = user?.email?.trim().toLowerCase() ?? '';
+  const isBootstrappedPrimary = Boolean(user && isVerified && normalizedEmail === PRIMARY_ADMIN_EMAIL);
+  const canBootstrapPrimaryAdmin = isBootstrappedPrimary && adminRecord?.status !== 'active';
+  const adminRole: AdminRole | null =
+    isVerified && adminRecord?.status === 'active'
+      ? adminRecord.role
+      : isBootstrappedPrimary
+        ? 'primary_admin'
+        : null;
+  const isPrimaryAdmin = adminRole === 'primary_admin';
+  const isAdmin = adminRole === 'primary_admin' || adminRole === 'replacement_tech_admin';
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -338,8 +381,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       authReady,
       isVerified,
+      adminRecord,
+      adminRole,
+      isAdmin,
+      isPrimaryAdmin,
+      canBootstrapPrimaryAdmin,
       setProfile,
       refreshProfile,
+      refreshAdminRole,
       refreshVerification,
       signInWithGoogle,
       loginWithEmail,
@@ -353,7 +402,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile,
       authReady,
       isVerified,
+      adminRecord,
+      adminRole,
+      isAdmin,
+      isPrimaryAdmin,
+      canBootstrapPrimaryAdmin,
       refreshProfile,
+      refreshAdminRole,
       refreshVerification,
       signInWithGoogle,
       loginWithEmail,

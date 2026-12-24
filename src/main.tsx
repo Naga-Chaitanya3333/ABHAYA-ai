@@ -4,6 +4,9 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AuthProvider } from './context/AuthContext.tsx';
 import { LanguageProvider } from './context/LanguageContext.tsx';
 import './index.css';
+import { installGlobalCrashHandlers } from './utils/crashReporter.ts';
+
+installGlobalCrashHandlers();
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>

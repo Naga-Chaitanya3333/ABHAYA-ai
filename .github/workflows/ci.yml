@@ -26,3 +26,11 @@ jobs:
 
       - name: Lint Firestore security rules
         run: npm run check:rules
+
+      - name: Verify 12-language translation parity
+        run: npm run test:i18n
+
+      - name: Run automated reliability and safety tests
+        run: npm test
+
+

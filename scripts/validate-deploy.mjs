@@ -186,8 +186,14 @@ for (const file of [...srcFiles, 'index.html', 'vite.config.ts']) {
   if (!exists(file)) continue;
   const content = readText(file);
   check(!/GEMINI_API_KEY/.test(content), `Secret reference GEMINI_API_KEY found in client file: ${file}`);
+  check(!/GEMINI_BACKUP_API_KEY/.test(content), `Secret reference GEMINI_BACKUP_API_KEY found in client file: ${file}`);
+  check(!/BACKUP_AI_API_KEY/.test(content), `Secret reference BACKUP_AI_API_KEY found in client file: ${file}`);
   check(!/@google\/genai/.test(content), `Server SDK @google/genai imported in client file: ${file}`);
 }
+
+// 5b. Operational handover & backup script presence
+check(exists('OPERATIONS_RUNBOOK.md'), 'Missing OPERATIONS_RUNBOOK.md');
+check(exists('scripts/backup-firestore.sh'), 'Missing scripts/backup-firestore.sh');
 
 // 6. Verify Firebase public client config integrity (without printing values)
 check(exists('firebase-applet-config.json'), 'Missing firebase-applet-config.json');

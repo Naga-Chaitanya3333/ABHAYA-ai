@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -58,6 +58,45 @@ export function handleFirestoreError(
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
+}
+
+export async function testFirestoreConnection(): Promise<{
+  reachable: boolean;
+  latencyMs: number;
+  detail: string;
+}> {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+    return {
+      reachable: true,
+      latencyMs: Math.max(
+        1,
+        Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
+      ),
+      detail: 'Connected',
+    };
+  } catch (err: unknown) {
+    const latencyMs = Math.max(
+      1,
+      Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
+    );
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    // Default-deny rules reject test/connection reads with permission-denied,
+    // which confirms the Firestore backend is reachable over the network.
+    if (code === 'permission-denied' || /missing or insufficient permissions/i.test(msg)) {
+      return { reachable: true, latencyMs, detail: 'Reachable (rules enforced)' };
+    }
+    return {
+      reachable: false,
+      latencyMs,
+      detail: /offline/i.test(msg) ? 'Client offline' : msg.slice(0, 120) || 'Unavailable',
+    };
+  }
 }
 
 export { firebaseConfig };

@@ -186,7 +186,7 @@ export function MedicalCardView({ card, fullName, onSave }: MedicalCardViewProps
             <div>
               <p className="text-xs text-red-300 font-medium">{t('medicalPreviewLabel')}</p>
               <h2 className="text-xl font-semibold text-white mt-1">
-                {fullName || 'ABHAYA User'}
+                {fullName || t('defaultUserName')}
               </h2>
             </div>
             <div className="text-end">

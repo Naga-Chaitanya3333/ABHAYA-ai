@@ -2,6 +2,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Crosshair } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 import type { GeoLocationData } from '../types/safety';
 
 interface LiveSafetyMapProps {
@@ -30,6 +31,7 @@ export function LiveSafetyMap({
   isSharing,
   onSelectDestination,
 }: LiveSafetyMapProps) {
+  const { t } = useLanguage();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
@@ -200,8 +202,8 @@ export function LiveSafetyMap({
       <button
         type="button"
         onClick={handleRecenter}
-        title="Recenter map"
-        aria-label="Recenter map"
+        title={t('mapRecenter')}
+        aria-label={t('mapRecenter')}
         className="absolute top-3 end-3 z-[400] min-h-[40px] min-w-[40px] rounded-lg bg-[#131C31]/95 hover:bg-[#1C2742] text-white border border-white/15 flex items-center justify-center shadow-lg transition-colors"
       >
         <Crosshair className="w-4 h-4" />
@@ -209,7 +211,7 @@ export function LiveSafetyMap({
 
       {onSelectDestination && (
         <div className="pointer-events-none absolute bottom-7 start-3 z-[400] bg-[#0B1120]/85 border border-white/12 rounded-md px-2.5 py-1 text-[11px] text-slate-200 backdrop-blur-sm">
-          Tap map to set destination pin
+          {t('mapTapDestinationHint')}
         </div>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { CheckCircle2, Globe, LogOut, MailCheck, Save } from 'lucide-react';
+import { CheckCircle2, Globe, LogOut, MailCheck, Save, Shield } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLanguage } from '../context/LanguageContext';
 import {
@@ -35,6 +35,7 @@ interface SettingsViewProps {
   onOpenAuth: () => void;
   onOpenLanguageModal: () => void;
   onNavigate?: (section: NavSection) => void;
+  showAdminOps?: boolean;
 }
 
 export function SettingsView({
@@ -49,6 +50,7 @@ export function SettingsView({
   onOpenAuth,
   onOpenLanguageModal,
   onNavigate,
+  showAdminOps = false,
 }: SettingsViewProps) {
   const { languageMeta, t } = useLanguage();
 
@@ -226,6 +228,25 @@ export function SettingsView({
       </section>
 
       <PWAInstallButton variant="card" />
+
+      {showAdminOps && onNavigate && (
+        <section className="abhaya-surface rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-violet-500/30">
+          <div className="flex items-start gap-3.5">
+            <Shield className="w-5 h-5 text-violet-300 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-white">{t('adminSettingsCardTitle')}</p>
+              <p className="text-xs text-slate-400 mt-0.5">{t('adminSettingsCardDesc')}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('admin')}
+            className="min-h-[44px] px-5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium self-start sm:self-center whitespace-nowrap transition-colors"
+          >
+            {t('adminOpenBtn')}
+          </button>
+        </section>
+      )}
 
       {isSignedIn && !isVerified && (
         <div className="rounded-xl border border-amber-500/40 bg-amber-950/35 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

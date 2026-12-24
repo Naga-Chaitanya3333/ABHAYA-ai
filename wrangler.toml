@@ -11,3 +11,13 @@ directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
+
+# Isolated staging environment for pre-production verification (separate Worker & secrets)
+[env.staging]
+name = "abhaya-2-staging"
+[env.staging.assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+

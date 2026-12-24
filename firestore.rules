@@ -36,6 +36,111 @@ service cloud.firestore {
       return isVerified() && request.auth.uid == userId;
     }
 
+    function isBootstrappedPrimaryAdmin() {
+      return isVerified() && request.auth.token.email == 'akhilnag87@gmail.com';
+    }
+
+    function adminDoc(uid) {
+      return get(/databases/$(database)/documents/admins/$(uid)).data;
+    }
+
+    function isActivePrimaryAdmin() {
+      return isBootstrappedPrimaryAdmin()
+        || (
+          isVerified()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && adminDoc(request.auth.uid).status == 'active'
+          && adminDoc(request.auth.uid).role == 'primary_admin'
+        );
+    }
+
+    function isActiveAdmin() {
+      return isBootstrappedPrimaryAdmin()
+        || (
+          isVerified()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && adminDoc(request.auth.uid).status == 'active'
+          && adminDoc(request.auth.uid).role in ['primary_admin', 'replacement_tech_admin']
+        );
+    }
+
+    function isValidAdminMember(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'status', 'grantedBy', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'status', 'grantedBy', 'notes', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == adminUid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role is string && data.role in ['primary_admin', 'replacement_tech_admin']
+        && data.status is string && data.status in ['active', 'revoked']
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 160
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'severity', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorEmail', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'severity', 'createdAt'])
+        && data.actorUid is string && data.actorUid == request.auth.uid && isValidId(data.actorUid)
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160
+        && data.actorRole is string && data.actorRole in ['primary_admin', 'replacement_tech_admin']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.targetType is string && data.targetType.size() >= 1 && data.targetType.size() <= 60
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.severity is string && data.severity in ['info', 'warning', 'critical']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSystemIncident(data) {
+      return data.keys().hasAll(['service', 'severity', 'status', 'title', 'summary', 'reportedByUid', 'reportedByEmail', 'aiDiagnosis', 'resolutionNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['service', 'severity', 'status', 'title', 'summary', 'reportedByUid', 'reportedByEmail', 'aiDiagnosis', 'resolutionNote', 'createdAt', 'updatedAt'])
+        && data['service'] is string && data['service'] in ['auth', 'firestore', 'ai_primary', 'ai_backup', 'worker', 'sos', 'pwa']
+        && data.severity is string && data.severity in ['info', 'degraded', 'critical']
+        && data.status is string && data.status in ['open', 'acknowledged', 'resolved']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 800
+        && data.reportedByUid is string && isValidId(data.reportedByUid)
+        && data.reportedByEmail is string && data.reportedByEmail.size() >= 3 && data.reportedByEmail.size() <= 160
+        && data.aiDiagnosis is string && data.aiDiagnosis.size() <= 1500
+        && data.resolutionNote is string && data.resolutionNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChangeRequest(data) {
+      return data.keys().hasAll(['title', 'category', 'description', 'riskLevel', 'status', 'proposedByUid', 'proposedByEmail', 'proposedByRole', 'reviewerUid', 'reviewerEmail', 'reviewNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'category', 'description', 'riskLevel', 'status', 'proposedByUid', 'proposedByEmail', 'proposedByRole', 'reviewerUid', 'reviewerEmail', 'reviewNote', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.category is string && data.category in ['security_rules', 'secret_rotation', 'deployment', 'role_change', 'backup_restore', 'maintenance']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1000
+        && data.riskLevel is string && data.riskLevel in ['low', 'medium', 'high']
+        && data.status is string && data.status in ['pending', 'approved', 'rejected']
+        && data.proposedByUid is string && isValidId(data.proposedByUid)
+        && data.proposedByEmail is string && data.proposedByEmail.size() >= 3 && data.proposedByEmail.size() <= 160
+        && data.proposedByRole is string && data.proposedByRole in ['primary_admin', 'replacement_tech_admin']
+        && data.reviewerUid is string && data.reviewerUid.size() <= 128
+        && data.reviewerEmail is string && data.reviewerEmail.size() <= 160
+        && data.reviewNote is string && data.reviewNote.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBackupRecord(data) {
+      return data.keys().hasAll(['backupType', 'scope', 'targetRef', 'checksum', 'status', 'notes', 'recordedByUid', 'recordedByEmail', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['backupType', 'scope', 'targetRef', 'checksum', 'status', 'notes', 'recordedByUid', 'recordedByEmail', 'createdAt', 'updatedAt'])
+        && data.backupType is string && data.backupType in ['firestore_export', 'local_user_snapshot', 'config_checksum']
+        && data.scope is string && data.scope.size() >= 1 && data.scope.size() <= 120
+        && data.targetRef is string && data.targetRef.size() >= 1 && data.targetRef.size() <= 240
+        && data.checksum is string && data.checksum.size() <= 128
+        && data.status is string && data.status in ['scheduled', 'verified', 'failed', 'restore_tested']
+        && data.notes is string && data.notes.size() <= 500
+        && data.recordedByUid is string && isValidId(data.recordedByUid)
+        && data.recordedByEmail is string && data.recordedByEmail.size() >= 3 && data.recordedByEmail.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isOptString(data, field, maxLen) {
       return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
     }
@@ -560,6 +665,106 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(activityId) && isVerifiedOwner(userId);
       }
+    }
+
+    // -----------------------------------------------------------------------
+    // Admin RBAC, Operations, Incidents, Approvals & Backup Metadata
+    // Note: Admins CANNOT read, modify, or delete user-owned PII subcollections.
+    // -----------------------------------------------------------------------
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isVerifiedOwner(adminUid) || isActiveAdmin());
+      allow list: if isActiveAdmin();
+      allow create: if isActivePrimaryAdmin()
+        && isValidId(adminUid)
+        && isValidAdminMember(incoming(), adminUid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'replacement_tech_admin' || (isBootstrappedPrimaryAdmin() && adminUid == request.auth.uid));
+      allow update: if isActivePrimaryAdmin()
+        && isValidId(adminUid)
+        && isValidAdminMember(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().role == 'replacement_tech_admin' || isBootstrappedPrimaryAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'notes', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow get: if isValidId(logId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+      allow create: if isActiveAdmin()
+        && isValidId(logId)
+        && isValidAdminAuditLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /systemIncidents/{incidentId} {
+      allow get: if isValidId(incidentId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+      allow create: if isActiveAdmin()
+        && isValidId(incidentId)
+        && isValidSystemIncident(incoming())
+        && incoming().reportedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isActiveAdmin()
+        && isValidId(incidentId)
+        && isValidSystemIncident(incoming())
+        && incoming().reportedByUid == existing().reportedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'severity', 'aiDiagnosis', 'resolutionNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /changeRequests/{requestId} {
+      allow get: if isValidId(requestId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+      allow create: if isActiveAdmin()
+        && isValidId(requestId)
+        && isValidChangeRequest(incoming())
+        && incoming().proposedByUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().reviewerUid == ''
+        && incoming().reviewerEmail == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isActivePrimaryAdmin()
+        && isValidId(requestId)
+        && isValidChangeRequest(incoming())
+        && existing().status == 'pending'
+        && incoming().proposedByUid == existing().proposedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().status in ['approved', 'rejected']
+        && incoming().reviewerUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerUid', 'reviewerEmail', 'reviewNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /backupRecords/{backupId} {
+      allow get: if isValidId(backupId) && isActiveAdmin();
+      allow list: if isActiveAdmin();
+      allow create: if isActiveAdmin()
+        && isValidId(backupId)
+        && isValidBackupRecord(incoming())
+        && incoming().recordedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isActiveAdmin()
+        && isValidId(backupId)
+        && isValidBackupRecord(incoming())
+        && incoming().recordedByUid == existing().recordedByUid
+        && incoming().backupType == existing().backupType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'checksum', 'notes', 'updatedAt']);
+      allow delete: if false;
     }
   }
 }

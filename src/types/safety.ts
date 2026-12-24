@@ -10,7 +10,8 @@ export type NavSection =
   | 'medical'
   | 'history'
   | 'safety'
-  | 'settings';
+  | 'settings'
+  | 'admin';
 
 export type BloodType =
   | ''
@@ -206,6 +207,8 @@ export interface GuardianStructuredResponse {
   verifiedHelplines: GuardianVerifiedHelpline[];
   safetyNote: string;
   disclaimer?: string;
+  providerUsed?: 'primary' | 'backup';
+  modelUsed?: string;
 }
 
 export interface GuardianMessage {
@@ -230,4 +233,136 @@ export interface GuardianConsentContext {
   contactsCount?: number;
   activeSos?: boolean;
   activeCheckinDestination?: string;
+}
+
+// ---------------------------------------------------------------------------
+// Admin RBAC, Maintenance, Monitoring & Backup Types
+// ---------------------------------------------------------------------------
+export type AdminRole = 'primary_admin' | 'replacement_tech_admin';
+export type AdminStatus = 'active' | 'revoked';
+
+export interface AdminRecord {
+  uid: string;
+  email: string;
+  displayName: string;
+  role: AdminRole;
+  status: AdminStatus;
+  grantedBy: string;
+  notes: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type AuditSeverity = 'info' | 'warning' | 'critical';
+
+export interface AdminAuditLogRecord {
+  id: string;
+  actorUid: string;
+  actorEmail: string;
+  actorRole: AdminRole;
+  action: string;
+  targetType: string;
+  targetId: string;
+  summary: string;
+  severity: AuditSeverity;
+  createdAtMs: number;
+}
+
+export type MonitoredService =
+  | 'auth'
+  | 'firestore'
+  | 'ai_primary'
+  | 'ai_backup'
+  | 'worker'
+  | 'sos'
+  | 'pwa';
+
+export type IncidentSeverity = 'info' | 'degraded' | 'critical';
+export type IncidentStatus = 'open' | 'acknowledged' | 'resolved';
+
+export interface SystemIncidentRecord {
+  id: string;
+  service: MonitoredService;
+  severity: IncidentSeverity;
+  status: IncidentStatus;
+  title: string;
+  summary: string;
+  reportedByUid: string;
+  reportedByEmail: string;
+  aiDiagnosis: string;
+  resolutionNote: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type ChangeRequestCategory =
+  | 'security_rules'
+  | 'secret_rotation'
+  | 'deployment'
+  | 'role_change'
+  | 'backup_restore'
+  | 'maintenance';
+
+export type ChangeRequestRisk = 'low' | 'medium' | 'high';
+export type ChangeRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ChangeRequestRecord {
+  id: string;
+  title: string;
+  category: ChangeRequestCategory;
+  description: string;
+  riskLevel: ChangeRequestRisk;
+  status: ChangeRequestStatus;
+  proposedByUid: string;
+  proposedByEmail: string;
+  proposedByRole: AdminRole;
+  reviewerUid: string;
+  reviewerEmail: string;
+  reviewNote: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type BackupType = 'firestore_export' | 'local_user_snapshot' | 'config_checksum';
+export type BackupStatus = 'scheduled' | 'verified' | 'failed' | 'restore_tested';
+
+export interface BackupRecord {
+  id: string;
+  backupType: BackupType;
+  scope: string;
+  targetRef: string;
+  checksum: string;
+  status: BackupStatus;
+  notes: string;
+  recordedByUid: string;
+  recordedByEmail: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface OpsDiagnosisResponse {
+  severity: IncidentSeverity;
+  rootCauseHypothesis: string;
+  recommendedSteps: string[];
+  suggestedCategory: ChangeRequestCategory;
+  requiresHumanApproval: true;
+  disclaimer: string;
+  providerUsed: 'primary' | 'backup';
+  modelUsed: string;
+}
+
+export interface OpsBackendHealth {
+  ok: boolean;
+  runtime: string;
+  timestamp: string;
+  aiPrimary: {
+    configured: boolean;
+    model: string;
+  };
+  aiBackup: {
+    configured: boolean;
+    model: string;
+    provider: 'gemini' | 'openai_compatible' | 'none';
+  };
+  endpoints: string[];
 }

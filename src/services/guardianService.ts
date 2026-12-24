@@ -4,6 +4,7 @@ import type {
   GuardianMessage,
   GuardianStructuredResponse,
 } from '../types/safety';
+import { classifyNetworkError, resilientFetch } from '../utils/network';
 
 export type GuardianErrorCode =
   | 'offline'
@@ -42,6 +43,8 @@ export interface GuardianHealthStatus {
   latencyMs?: number;
   checkedAtMs: number;
   errorCode?: GuardianErrorCode;
+  aiPrimary?: { configured: boolean; model: string };
+  aiBackup?: { configured: boolean; model: string; provider: 'gemini' | 'openai_compatible' | 'none' };
 }
 
 export async function checkGuardianHealth(): Promise<GuardianHealthStatus> {
@@ -57,14 +60,14 @@ export async function checkGuardianHealth(): Promise<GuardianHealthStatus> {
   }
 
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 6000);
   try {
-    const res = await fetch('/api/guardian/health', {
+    const res = await resilientFetch('/api/guardian/health', {
       method: 'GET',
       cache: 'no-store',
       headers: { Accept: 'application/json' },
-      signal: controller.signal,
+      timeoutMs: 6000,
+      retries: 1,
+      retryDelayMs: 300,
     });
     const latencyMs = Math.max(
       1,
@@ -96,6 +99,8 @@ export async function checkGuardianHealth(): Promise<GuardianHealthStatus> {
       configured?: unknown;
       runtime?: unknown;
       model?: unknown;
+      aiPrimary?: { configured?: unknown; model?: unknown };
+      aiBackup?: { configured?: unknown; model?: unknown; provider?: unknown };
     };
     const configured = Boolean(data.configured);
     return {
@@ -107,18 +112,35 @@ export async function checkGuardianHealth(): Promise<GuardianHealthStatus> {
       latencyMs,
       checkedAtMs: Date.now(),
       errorCode: configured ? undefined : 'unconfigured',
+      aiPrimary:
+        data.aiPrimary && typeof data.aiPrimary === 'object'
+          ? {
+              configured: Boolean(data.aiPrimary.configured),
+              model: typeof data.aiPrimary.model === 'string' ? data.aiPrimary.model : '',
+            }
+          : undefined,
+      aiBackup:
+        data.aiBackup && typeof data.aiBackup === 'object'
+          ? {
+              configured: Boolean(data.aiBackup.configured),
+              model: typeof data.aiBackup.model === 'string' ? data.aiBackup.model : '',
+              provider:
+                data.aiBackup.provider === 'gemini' ||
+                data.aiBackup.provider === 'openai_compatible'
+                  ? data.aiBackup.provider
+                  : 'none',
+            }
+          : undefined,
     };
   } catch (err: unknown) {
-    const isTimeout = err instanceof Error && err.name === 'AbortError';
+    const kind = classifyNetworkError(err);
     return {
-      status: isTimeout ? 'error' : 'offline',
+      status: kind === 'timeout' ? 'error' : 'offline',
       online: false,
       configured: false,
       checkedAtMs: Date.now(),
-      errorCode: isTimeout ? 'timeout' : 'offline',
+      errorCode: kind === 'timeout' ? 'timeout' : 'offline',
     };
-  } finally {
-    window.clearTimeout(timeoutId);
   }
 }
 
@@ -244,6 +266,11 @@ export async function askGuardian(params: {
           ? data.safetyNote
           : 'ABHAYA AI Guardian has not sent any alert, SMS, or call. Call 112 or tap Trigger SOS for emergencies.',
       disclaimer: typeof data.disclaimer === 'string' ? data.disclaimer : undefined,
+      providerUsed:
+        data.providerUsed === 'backup' || data.providerUsed === 'primary'
+          ? data.providerUsed
+          : undefined,
+      modelUsed: typeof data.modelUsed === 'string' ? data.modelUsed : undefined,
     };
   } catch (err: unknown) {
     if (err instanceof GuardianServiceError) throw err;

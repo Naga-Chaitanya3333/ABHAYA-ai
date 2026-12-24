@@ -450,6 +450,7 @@ export async function listSosAlerts(uid: string): Promise<SosAlertRecord[]> {
 export async function createSosAlert(
   uid: string,
   input: {
+    id?: string;
     triggerMethod: SosTriggerMethod;
     latitude?: number;
     longitude?: number;
@@ -459,7 +460,9 @@ export async function createSosAlert(
     contactsNotifiedCount: number;
   }
 ): Promise<SosAlertRecord> {
-  const id = safeId('sos');
+  const safeRequestedId =
+    input.id && /^[a-zA-Z0-9_-]{1,128}$/.test(input.id) ? input.id : safeId('sos');
+  const id = safeRequestedId;
   const path = `users/${uid}/sosAlerts/${id}`;
   const payload: Record<string, unknown> = {
     ownerId: uid,

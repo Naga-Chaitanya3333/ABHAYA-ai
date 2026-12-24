@@ -28,6 +28,8 @@ import {
   toWhatsAppHref,
 } from '../utils/validation';
 import { LiveSafetyMap } from './LiveSafetyMap';
+import { resilientFetch } from '../utils/network';
+import { POOR_ACCURACY_THRESHOLD_METERS } from '../utils/locationHelpers';
 
 interface LocationViewProps {
   location: GeoLocationData | null;
@@ -41,6 +43,7 @@ interface LocationViewProps {
   onRequestOnce: () => Promise<GeoLocationData | null>;
   onStartWatching: () => void;
   onStopWatching: () => void;
+  onClearLastKnown?: () => void;
   onStartShare: (input: {
     label: string;
     coords: GeoLocationData;
@@ -67,6 +70,7 @@ export function LocationView({
   onRequestOnce,
   onStartWatching,
   onStopWatching,
+  onClearLastKnown,
   onStartShare,
   onEndShare,
   onDeleteShare,
@@ -101,6 +105,7 @@ export function LocationView({
   const [destError, setDestError] = useState('');
   const [reminderMinutes, setReminderMinutes] = useState(15);
   const [startingShare, setStartingShare] = useState(false);
+  const [trackingConsent, setTrackingConsent] = useState(false);
 
   const effectiveCoords = location ?? lastKnownLocation;
   const activeDestination = activeShare?.destinationLat && activeShare?.destinationLng
@@ -156,8 +161,9 @@ export function LocationView({
     setDestError('');
     setSearchingDest(true);
     try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`
+      const response = await resilientFetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(q)}`,
+        { timeoutMs: 8000, retries: 1, retryDelayMs: 400 }
       );
       if (!response.ok) throw new Error('Search unavailable');
       const results = (await response.json()) as { lat: string; lon: string; display_name: string }[];
@@ -171,7 +177,7 @@ export function LocationView({
         lng: Number(results[0].lon),
       });
     } catch {
-      setDestError('Place search is temporarily unavailable. Tap directly on the map to drop a destination pin.');
+      setDestError('Place search is temporarily unavailable or timed out. Tap directly on the map to drop a destination pin.');
     } finally {
       setSearchingDest(false);
     }
@@ -179,6 +185,10 @@ export function LocationView({
 
   const handleStartLiveShare = async () => {
     setDestError('');
+    if (!trackingConsent) {
+      setDestError('Please confirm your consent below before starting live GPS tracking and sharing.');
+      return;
+    }
     setStartingShare(true);
     try {
       const fresh = (await onRequestOnce()) ?? effectiveCoords;
@@ -255,6 +265,7 @@ export function LocationView({
               type="button"
               onClick={() => {
                 onStopWatching();
+                setTrackingConsent(false);
                 void onEndShare(activeShare.id, 'stopped');
               }}
               className="min-h-[44px] px-5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
@@ -265,9 +276,9 @@ export function LocationView({
           ) : (
             <button
               type="button"
-              disabled={startingShare}
+              disabled={startingShare || !trackingConsent}
               onClick={() => void handleStartLiveShare()}
-              className="min-h-[44px] px-5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap disabled:opacity-60"
+              className="min-h-[44px] px-5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap disabled:opacity-50"
             >
               <Navigation className="w-4 h-4" />
               <span>{startingShare ? t('locating') : t('startSharing')}</span>
@@ -305,6 +316,48 @@ export function LocationView({
         >
           {errorMessage || destError}
         </div>
+      )}
+
+      {effectiveCoords && effectiveCoords.accuracy > POOR_ACCURACY_THRESHOLD_METERS && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-500/35 bg-amber-950/25 px-4 py-2.5 text-xs text-amber-100"
+        >
+          GPS accuracy is low (±{effectiveCoords.accuracy}m). Move toward an open sky or add a landmark note before sharing your pin.
+        </div>
+      )}
+
+      {!activeShare && (
+        <label className="rounded-xl border border-white/12 bg-[#111A2E] px-4 py-3 flex items-start gap-3 cursor-pointer text-xs text-slate-200 leading-relaxed">
+          <input
+            type="checkbox"
+            checked={trackingConsent}
+            onChange={(e) => {
+              setTrackingConsent(e.target.checked);
+              if (!e.target.checked && isWatching) {
+                onStopWatching();
+              }
+            }}
+            className="w-4 h-4 mt-0.5 accent-violet-500 shrink-0"
+          />
+          <span>
+            I explicitly consent to live browser GPS tracking for this journey. Tracking stops immediately when I stop sharing or withdraw consent.
+            {lastKnownLocation && onClearLastKnown && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onStopWatching();
+                  setTrackingConsent(false);
+                  onClearLastKnown();
+                }}
+                className="ms-2 text-red-300 hover:text-red-200 underline underline-offset-2"
+              >
+                Clear saved location
+              </button>
+            )}
+          </span>
+        </label>
       )}
 
       {/* Map + Journey Sidebar */}

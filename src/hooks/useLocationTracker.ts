@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GeoLocationData } from '../types/safety';
+import {
+  classifyLocationAccuracy,
+  getGeoErrorInfo,
+  validateCoordinates,
+} from '../utils/locationHelpers';
 
 export type LocationStatus = 'idle' | 'locating' | 'active' | 'denied' | 'unavailable' | 'error';
 
@@ -10,23 +15,12 @@ function loadLastKnown(): GeoLocationData | null {
     const raw = localStorage.getItem(LAST_KNOWN_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<GeoLocationData>;
-    if (
-      typeof parsed.latitude === 'number' &&
-      typeof parsed.longitude === 'number' &&
-      Number.isFinite(parsed.latitude) &&
-      Number.isFinite(parsed.longitude) &&
-      parsed.latitude >= -90 &&
-      parsed.latitude <= 90 &&
-      parsed.longitude >= -180 &&
-      parsed.longitude <= 180
-    ) {
+    const check = validateCoordinates(parsed.latitude, parsed.longitude, parsed.accuracy);
+    if (check.valid) {
       return {
-        latitude: parsed.latitude,
-        longitude: parsed.longitude,
-        accuracy:
-          typeof parsed.accuracy === 'number' && Number.isFinite(parsed.accuracy)
-            ? Math.max(0, Math.round(parsed.accuracy))
-            : 0,
+        latitude: parsed.latitude as number,
+        longitude: parsed.longitude as number,
+        accuracy: check.accuracy,
         speed: typeof parsed.speed === 'number' && Number.isFinite(parsed.speed) ? parsed.speed : null,
         heading:
           typeof parsed.heading === 'number' && Number.isFinite(parsed.heading)
@@ -95,18 +89,9 @@ export function useLocationTracker() {
         clearWatchInternal();
       }
       if (!mountedRef.current) return;
-      if (err.code === err.PERMISSION_DENIED) {
-        setStatus('denied');
-        setErrorMessage(
-          'Location access was denied. Enable location permissions in your browser settings to share live GPS coordinates.'
-        );
-      } else if (err.code === err.POSITION_UNAVAILABLE) {
-        setStatus('unavailable');
-        setErrorMessage('GPS signal is currently unavailable. Try moving near a window or open area.');
-      } else {
-        setStatus('error');
-        setErrorMessage('Location request timed out. Please retry in a moment.');
-      }
+      const info = getGeoErrorInfo(err.code);
+      setStatus(info.status);
+      setErrorMessage(info.message);
       if (stopActiveWatch) {
         setIsWatching(false);
       }
@@ -203,14 +188,34 @@ export function useLocationTracker() {
     };
   }, [clearWatchInternal]);
 
+  const clearLastKnownLocation = useCallback(() => {
+    try {
+      localStorage.removeItem(LAST_KNOWN_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    if (mountedRef.current) {
+      setLocation(null);
+      setLastKnownLocation(null);
+      setStatus('idle');
+      setErrorMessage('');
+    }
+  }, []);
+
+  const accuracyLevel = classifyLocationAccuracy((location ?? lastKnownLocation)?.accuracy);
+  const isLowAccuracy = accuracyLevel === 'poor';
+
   return {
     location,
     lastKnownLocation,
     status,
     errorMessage,
     isWatching,
+    accuracyLevel,
+    isLowAccuracy,
     requestOnce,
     startWatching,
     stopWatching,
+    clearLastKnownLocation,
   };
 }

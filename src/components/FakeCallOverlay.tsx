@@ -48,7 +48,7 @@ export function FakeCallOverlay({
       className="fixed inset-0 z-50 bg-[#050811] text-white flex flex-col justify-between px-8 py-14"
       role="dialog"
       aria-modal="true"
-      aria-label="Simulated incoming call"
+      aria-label={t('fakeCallTitle')}
     >
       <div className="text-center mt-8">
         <p className="text-sm text-slate-400 tracking-wide mb-3">

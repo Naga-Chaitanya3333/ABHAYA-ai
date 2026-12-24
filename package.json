@@ -11,6 +11,8 @@
     "verify:cf": "npm run build:client && npm run lint && npm run validate:cf",
     "deploy": "npm run build:client && npx wrangler deploy",
     "check:rules": "eslint firestore.rules",
+    "test": "tsx --test tests/production-readiness.test.ts",
+    "test:i18n": "tsx scripts/check-i18n.ts",
     "start": "NODE_ENV=production node server.js",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",

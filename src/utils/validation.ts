@@ -343,6 +343,7 @@ export function getFirebaseAuthErrorMessage(error: unknown): string {
       return 'Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication > Sign-in method > Email/Password, or use Google sign-in below.';
     case 'auth/quota-exceeded':
       return 'Authentication quota has been temporarily exceeded. Please wait and try again later.';
+    case 'auth/id-token-expired':
     case 'auth/user-token-expired':
     case 'auth/requires-recent-login':
       return 'Your session has expired. Please sign in again to continue.';

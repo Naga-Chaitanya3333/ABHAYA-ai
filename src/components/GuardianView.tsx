@@ -779,6 +779,11 @@ export function GuardianView({
                         <span className={`text-xs font-semibold ${style.labelClass}`}>
                           {style.label}
                         </span>
+                        {structured?.providerUsed === 'backup' && (
+                          <span className="text-[10px] font-medium text-amber-200 bg-amber-950/60 border border-amber-500/35 px-1.5 py-0.5 rounded">
+                            {t('guardianBackupAiBadge')}
+                          </span>
+                        )}
                       </div>
 
                       {voice.isTtsSupported && (
